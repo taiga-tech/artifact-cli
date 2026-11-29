@@ -212,11 +212,17 @@ pub fn artifact_id(input: &str) -> Result<String> {
             .iter()
             .all(|&i| value.as_bytes().get(i) == Some(&b'-'))
     {
-        return Err(Error::Validation("Artifact ID must be a UUID".into()));
+        return Err(Error::Validation(
+            "Artifact ID must be a UUID or the short ID from an artifact URL".into(),
+        ));
     }
     Uuid::parse_str(&value)
         .map(|id| id.hyphenated().to_string())
-        .map_err(|_| Error::Validation("Artifact ID must be a UUID".into()))
+        .map_err(|_| {
+            Error::Validation(
+                "Artifact ID must be a UUID or the short ID from an artifact URL".into(),
+            )
+        })
 }
 
 pub fn validate_version(version: &str) -> Result<()> {

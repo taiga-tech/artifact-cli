@@ -38,7 +38,27 @@ pub(super) async fn pull(
             "Pull destination already exists. Choose a new directory.".into(),
         ));
     }
-    let snapshot = context.client()?.snapshot(&id, version).await?;
+    let client = context.client()?;
+    let snapshot = client.snapshot(&id, version).await?;
+    let mut type_files: std::collections::BTreeSet<_> =
+        snapshot.metadata.type_files().into_keys().collect();
+    if version.is_some() {
+        // Historical details may omit the type marker. Paths the live version
+        // serves from its type are type files in the pulled copy as well.
+        let pulled: std::collections::BTreeSet<_> = snapshot
+            .assets
+            .iter()
+            .map(|asset| asset.path.as_str())
+            .collect();
+        type_files.extend(
+            client
+                .detail(&id, None)
+                .await?
+                .type_files()
+                .into_keys()
+                .filter(|path| pulled.contains(path.as_str())),
+        );
+    }
     let hashes = snapshot
         .assets
         .iter()
@@ -55,8 +75,6 @@ pub(super) async fn pull(
         source: ".".into(),
         title: snapshot.metadata.title.clone(),
     };
-    let type_files: std::collections::BTreeSet<_> =
-        snapshot.metadata.type_files().into_keys().collect();
     let type_file_count = type_files.len();
     let state =
         State::new(&config, snapshot.metadata.version.clone(), hashes).with_type_files(type_files);

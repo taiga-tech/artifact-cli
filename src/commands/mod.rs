@@ -11,6 +11,8 @@ mod tests_remote;
 mod tests_remote_failure;
 #[cfg(test)]
 mod tests_typed;
+#[cfg(test)]
+mod tests_typed_pull;
 mod typed;
 mod watch;
 
