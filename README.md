@@ -1,0 +1,216 @@
+# artifact-cli
+
+`artifact-cli` は、Claude Codeで保存した認証情報を使い、Claude Code Artifactsを操作するRust製CLIです。実行ファイル名は `artifact` です。Codexなどのエージェントも通常のシェルコマンドとして実行できます。
+
+CLIは既存のアクセストークンを読み取り、Artifact用のHTTP APIへ直接通信します。CLIはログイン処理、トークン更新、MCPサーバーを実装していません。
+
+対象は `https://claude.ai/code/artifact/<UUID>` 形式の **Claude Code Artifacts** です。この実装は、通常のClaudeチャットで作成したArtifacts全般への対応を示すものではありません。
+
+## 実装範囲と確認状況
+
+| 項目 | 内容 |
+| --- | --- |
+| 入力 | 単一のHTMLファイル、または `index.html` を含むビルド済みの静的ディレクトリ |
+| 操作 | 一覧、詳細、作成、取得、更新、履歴、復元、共有設定、削除、ローカル差分、変更監視 |
+| 認証 | Claude Codeの既存アクセストークンを読み取り専用で参照 |
+| 出力 | 通常表示、`--json` による構造化した出力 |
+| 環境 | mise、Rust 1.100.1、`Cargo.lock` で固定した依存関係 |
+| APIの位置づけ | 公開OSSの実装から確認した非公開API。Anthropicの公式連携SDKではない |
+| 実アカウント | この成果物の作成時点では接続試験を実施していない |
+
+APIの根拠と実装上の制限は [docs/protocol.md](docs/protocol.md) に記載しています。
+
+## インストール
+
+### ソースコードからビルドする
+
+この手順は `Cargo.toml` と `mise.toml` を含むソースコード一式を対象にします。利用者は、そのディレクトリで以下のコマンドを実行します。mise自体の導入方法は [mise公式ドキュメント](https://mise.jdx.dev/getting-started.html) に記載されています。
+
+```bash
+mise trust
+mise install
+mise run check
+mise run install
+artifact --version
+```
+
+`cargo install` はインストール先を表示します。シェルが `artifact` を見つけられない場合、利用者はそのディレクトリを `PATH` に追加します。インストール前でも、利用者は `mise exec -- cargo run --locked -- --help` でヘルプを確認できます。
+
+このリポジトリは、GitHub Releases向けのビルド処理も含みます。公開先のリポジトリは固定していません。利用者がGitHubへ配置してリリースを作成した後、miseのGitHubバックエンドを利用できます。手順は [docs/releasing.md](docs/releasing.md) に記載しています。
+
+### 配布バイナリを使う
+
+GitHub Releases向けのアーカイブは、ビルド済みの実行ファイル、文書、サンプルを含みます。利用者は自分のOSとCPUに合うアーカイブを展開して実行します。
+
+```bash
+./artifact --version
+./artifact doctor
+```
+
+Windows用の実行ファイル名は `artifact.exe` です。シェルの検索対象に配置した場合、利用者は以後の例にある `artifact` コマンドを使用できます。miseによるリリース版の導入とチェックサム確認は [docs/releasing.md](docs/releasing.md) に記載しています。
+
+## 認証
+
+利用者は、従来どおり公式Claude Codeでログインします。
+
+```bash
+claude auth login
+artifact doctor
+artifact doctor --online
+```
+
+`doctor` はローカルの保存内容だけを確認します。`doctor --online` は一覧取得のAPIを読み取り専用で呼び出し、サーバーがトークンを受け付けるか確認します。
+
+| 実行環境 | CLIが読む保存先 |
+| --- | --- |
+| macOS・標準設定 | `Claude Code-credentials` というmacOS Keychain項目。項目が存在しない場合だけ `~/.claude/.credentials.json` |
+| Linux・WSL | `~/.claude/.credentials.json` |
+| Windows | `%USERPROFILE%\.claude\.credentials.json` |
+| `CLAUDE_CONFIG_DIR` または `--claude-config-dir` の指定あり | 指定ディレクトリの `.credentials.json` |
+
+明示した `--claude-config-dir` は環境変数より優先されます。
+
+```bash
+CLAUDE_CONFIG_DIR="$HOME/.claude-work" artifact doctor
+artifact --claude-config-dir "$HOME/.claude-work" doctor
+```
+
+macOSのカスタムディレクトリについて、このCLIはファイル保存された認証情報に対応します。ディレクトリごとに分かれたKeychain項目の検索には対応していません。CLIは別のアカウントの標準Keychainへ切り替えません。
+
+CLIは `CLAUDE_SECURESTORAGE_CONFIG_DIR` の指定を受け付けません。CLIは `ANTHROPIC_API_KEY` や環境変数に書いたトークンも認証元として使用しません。
+
+CLIはアクセストークンの期限切れ、または残り60秒以下を検出すると処理を停止します。利用者は同じ設定のClaude Codeで `claude auth login` を実行し、CLIを再実行します。保存データに期限がない場合、`doctor` は期限を不明として表示します。
+
+認証情報の保存先は [Claude Code公式認証ドキュメント](https://code.claude.com/docs/en/authentication#credential-management) に基づきます。このCLIは認証情報をファイルへ複製せず、認証情報そのものをログや診断結果へ出力しません。
+
+## 既存Artifactを編集する
+
+利用者は `list` から取得したID、またはClaude Code ArtifactのURLを指定します。
+
+```bash
+artifact list
+
+ARTIFACT_ID='実際のArtifact IDまたはURL'
+artifact pull "$ARTIFACT_ID" --output ./dashboard
+cd dashboard
+
+# 利用者またはCodexがHTML・CSS・JavaScriptを編集します。
+artifact diff
+artifact push --dry-run
+artifact push
+artifact open
+```
+
+`pull` は新しいディレクトリに元の配信ファイルを保存します。保存先が既に存在する場合、CLIは上書きせずエラーにします。取得したファイルは配信済みの成果物です。CLIは、ビルド前のReactやAstroのプロジェクトを復元する機能を持ちません。
+
+`push` は同じArtifactのファイル一式を置き換えます。ローカルに存在しなくなったファイルは、更新後の配信対象から外れます。CLIは保存済みのバージョンを更新条件に使い、その後に他の更新が入っている場合、競合として停止します。
+
+## 新しいArtifactを作成する
+
+サンプルは [examples/hello/](examples/hello/) にあります。
+
+```bash
+artifact create ./examples/hello --title "Hello" --dry-run
+artifact create ./examples/hello --title "Hello"
+```
+
+`create --dry-run` は認証情報や通信を使わず、ファイル構成と容量を確認します。CLIはローカル設定も書き込みません。
+
+`create` は作成後に閲覧権限を所有者のみに設定し、設定結果を再取得して確認します。作成と権限変更は別々のAPI呼び出しです。CLIは、作成した瞬間から所有者のみに限定されることを保証しません。権限設定に失敗した場合、作成自体は既に完了している可能性があります。利用者はエラーに表示されたArtifactをClaude側で確認します。
+
+CLIはJavaScriptプロジェクトの依存関係の導入やビルドを実行しません。利用者はプロジェクトで `pnpm install --frozen-lockfile`、`pnpm run build` などを実行し、生成した静的ファイルを指定します。
+
+## 既存のローカルディレクトリを関連付ける
+
+```bash
+ARTIFACT_ID='実際のArtifact IDまたはURL'
+artifact init "$ARTIFACT_ID" --source ./dist --title "Dashboard"
+artifact info
+artifact push --base-version 'infoで確認した現在のバージョン' --dry-run
+artifact push --base-version 'infoで確認した現在のバージョン'
+```
+
+`init` は現在のディレクトリに設定を作成します。CLIは `init` の実行時にAPIへ通信しないため、最初の `push` では `--base-version` の指定が必要です。
+
+設定ファイルの例:
+
+```toml
+schema_version = 1
+artifact = "11111111-1111-4111-8111-111111111111"
+source = "dist"
+title = "Dashboard"
+```
+
+`.artifact.toml` はArtifact ID、相対パス、表示名を保持します。`.artifact-state.json` は同期時点のバージョンとファイルのSHA-256を保持します。両方のファイルは認証情報を保持しません。利用者は `.artifact-state.json` をGitの管理対象から外します。
+
+## コマンド一覧
+
+| コマンド | 処理 |
+| --- | --- |
+| `doctor [--online]` | ローカル認証情報を確認。`--online` はAPIへの読み取りを追加 |
+| `list [--limit 60]` | Claude Code Artifactsの一覧を取得。指定範囲は1〜100件 |
+| `info [IDまたはURL]` | 詳細情報を取得。省略時はプロジェクト設定を利用 |
+| `init ID --source PATH` | ローカルディレクトリを既存Artifactに関連付け |
+| `create [PATH]` | 静的ファイルから新規作成 |
+| `pull ID --output DIR` | 元の配信ファイルを新しいディレクトリへ保存 |
+| `push` | バージョン条件付きで配信ファイルを置換 |
+| `status` | 最後に保存した状態とローカルを比較 |
+| `diff [--remote]` | 追加・変更・削除したパスを表示。`--remote` は現在の配信内容と比較 |
+| `history [IDまたはURL]` | サービスが保持している履歴を取得 |
+| `share [IDまたはURL]` | 共有設定を確認。`--mode private\|org --yes` で変更 |
+| `rollback [ID] --to-version VERSION` | 過去のファイルを新しいバージョンとして反映 |
+| `open [IDまたはURL] [--print]` | ブラウザで表示。`--print` はURLを表示 |
+| `delete ID --yes` | 明示したArtifactを削除。ローカルファイルは保持 |
+| `watch [--once]` | 同期済みプロジェクトの変更を監視し、保存内容が安定した後に反映 |
+
+詳細な引数、通信と書き込みの有無は [docs/commands.md](docs/commands.md) に記載しています。`artifact <command> --help` でも各引数を確認できます。
+
+`diff` はファイル単位の比較です。CLIは行単位の差分を表示しません。`status` と通常の `diff` は配信先の更新を確認しません。
+
+`watch` は、`pull`・`create`・`push` で同期状態を保存したプロジェクトを対象にします。CLIは既定で2秒ごとに変更を調べ、変更後の750ミリ秒の間隔で同じ内容を確認してから反映します。競合や認証エラーが起きた場合、CLIは監視を停止します。
+
+## JSONと終了コード
+
+```bash
+artifact --json list
+artifact --json status
+artifact --json push --dry-run
+```
+
+通常の成功出力は整形済みJSONです。`--json` は結果を1行で標準出力へ出力します。`watch --json` は、更新ごとに1行のJSONを出力します。`open --json` はブラウザを起動せずURLを返します。
+
+配信先の更新に成功した後でローカル状態の保存に失敗した場合、CLIは `ok: false`、`remote_written: true`、`local_state_saved: false` を返し、終了コード1で停止します。利用者は返されたArtifact IDとバージョンを保持し、再送する前に配信先を確認します。
+
+| 終了コード | 意味 |
+| --- | --- |
+| `0` | 成功 |
+| `1` | 通信、ファイル処理、API応答などのエラー |
+| `2` | 引数、入力ファイル、設定のエラー |
+| `3` | 認証情報の不足、期限切れ、HTTP 401 |
+| `4` | 配信先のバージョン競合 |
+
+## 制限
+
+- CLIは最大256ファイル、元データ合計16 MiB、アップロードJSON全体16 MiBの上限を適用します。バイナリファイルのBase64化により、送信時の容量は元ファイルより増えます。
+- ディレクトリには `index.html` が必要です。単一HTMLファイルは `index.html` として配信されます。
+- CLIはドットで始まるファイル・ディレクトリ、`node_modules`、`target` を配信対象から外します。
+- CLIはシンボリックリンク、パスの逸脱、不正なUTF-8テキスト、未対応の拡張子を拒否します。
+- CLIは静的ファイルを配信します。SSR、バックエンド、実行時データベースの取得や復元には対応しません。
+- 非公開APIや認証情報の形式が変更された場合、このCLIにも変更が必要です。
+
+## 開発
+
+```bash
+mise run build
+mise run test
+mise run check
+mise run audit
+mise run deny
+mise run release
+```
+
+テストは仮の認証情報とローカルHTTPサーバーを使います。テストは実際のClaudeアカウントを必要としません。GitHub ActionsはLinux、Intel Mac、Windowsで整形・静的検査・テストを実行する構成です。リリース処理はLinuxとMacのARM64も含みます。
+
+`mise run audit` は固定した `cargo-audit 0.23.0` を使ってRustSecの脆弱性情報を確認します。`mise run deny` は `cargo-deny 0.22.2` と `deny.toml` を使って依存関係の方針を検査します。これらのタスクは検査ツールと脆弱性データベースの取得に通信を使用します。CIのLinuxジョブも同じ検査を実行します。確認手順と未確認の範囲は [docs/verification.md](docs/verification.md) に記載しています。
+
+このプロジェクトのライセンスは [MIT](LICENSE) です。参照元OSSの表示は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) に記載しています。

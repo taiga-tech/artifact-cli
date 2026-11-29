@@ -1,0 +1,155 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RUST_VERSION: "1.100.1"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+    defaults:
+      run:
+        shell: bash
+    env:
+      BUILD_TARGET: ${{ matrix.target }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Match the tag to Cargo.toml
+        run: |
+          python - <<'PY'
+          import os, pathlib, re, tomllib
+          tag = os.environ['GITHUB_REF_NAME']
+          version = tomllib.loads(pathlib.Path('Cargo.toml').read_text())['package']['version']
+          if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?', tag):
+              raise SystemExit('Release tag is not a supported version tag.')
+          if tag != 'v' + version:
+              raise SystemExit('Release tag must match Cargo.toml package.version.')
+          PY
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --target "$BUILD_TARGET"
+      - name: Run tests on the release architecture
+        run: cargo "+$RUST_VERSION" test --locked --target "$BUILD_TARGET"
+      - name: Build release binary
+        run: cargo "+$RUST_VERSION" build --release --locked --target "$BUILD_TARGET"
+      - name: Package binary, documentation and examples
+        run: |
+          python - <<'PY'
+          import hashlib, os, pathlib, tarfile, zipfile
+          target = os.environ['BUILD_TARGET']
+          stem = f"artifact-cli-{os.environ['GITHUB_REF_NAME']}-{target}"
+          executable = 'artifact.exe' if 'windows' in target else 'artifact'
+          binary = pathlib.Path('target') / target / 'release' / executable
+          files = [(binary, executable)]
+          files += [(pathlib.Path(name), name) for name in ['README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md']]
+          for directory in [pathlib.Path('docs'), pathlib.Path('examples/hello')]:
+              for file in sorted(directory.rglob('*')):
+                  if file.is_symlink():
+                      raise SystemExit('Release documentation must not contain symlinks.')
+                  if file.is_file():
+                      files.append((file, file.as_posix()))
+          destination = pathlib.Path('dist')
+          destination.mkdir()
+          if 'windows' in target:
+              archive = destination / (stem + '.zip')
+              with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as output:
+                  for file, archive_path in files:
+                      output.write(file, archive_path)
+          else:
+              archive = destination / (stem + '.tar.gz')
+              with tarfile.open(archive, 'w:gz') as output:
+                  for file, archive_path in files:
+                      output.add(file, arcname=archive_path, recursive=False)
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          archive.with_name(archive.name + '.sha256').write_text(f'{digest}  {archive.name}\n')
+          PY
+      - name: Attest the release archive
+        if: github.event.repository.visibility == 'public' || vars.ENABLE_PRIVATE_ATTESTATIONS == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/artifact-cli-*
+          create-storage-record: false
+      - name: Upload archives for release assembly
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+          archive: true
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download this run's verified archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+          digest-mismatch: error
+      - name: Verify checksums and create the combined list
+        shell: bash
+        run: |
+          python - <<'PY'
+          import hashlib, pathlib
+          directory = pathlib.Path('release')
+          checksums = sorted(directory.glob('*.sha256'))
+          if len(checksums) != 5:
+              raise SystemExit('Expected five architecture archives.')
+          combined = []
+          for checksum in checksums:
+              digest, filename = checksum.read_text().strip().split('  ', 1)
+              if pathlib.Path(filename).name != filename:
+                  raise SystemExit('Invalid archive filename.')
+              archive = directory / filename
+              if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
+                  raise SystemExit('Archive checksum mismatch.')
+              combined.append(f'{digest}  {filename}\n')
+          (directory / 'SHA256SUMS').write_text(''.join(combined))
+          PY
+      - name: Create the release without replacing an existing release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

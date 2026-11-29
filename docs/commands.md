@@ -1,0 +1,186 @@
+# コマンドと更新の扱い
+
+## 共通引数
+
+| 引数 | 動作 |
+| --- | --- |
+| `--json` | CLIは成功結果とエラーを1行のJSONとして標準出力へ出力 |
+| `--claude-config-dir DIRECTORY` | CLIは指定ディレクトリの `.credentials.json` を利用。環境変数より優先 |
+| `--help` | CLIはヘルプを表示 |
+| `--version` | CLIはバージョンを表示 |
+
+通常の成功出力は整形済みJSONです。通常のエラーは標準エラー出力に表示されます。`--json` がある場合、呼び出し側はJSONと終了コードの両方を確認します。
+
+`watch --json` は更新イベントごとに1行を出力するため、呼び出し側はJSON Linesとして読み取ります。`open --json` はブラウザを起動しません。
+
+## 通信と書き込み
+
+| 操作 | サーバーへの通信 | ローカルへの書き込み | 配信先への変更 |
+| --- | --- | --- | --- |
+| `doctor` | なし | なし | なし |
+| `doctor --online` | 読み取り | なし | なし |
+| `list` / `info` / `history` | 読み取り | なし | なし |
+| `share` | 読み取り | なし | なし |
+| `share --mode MODE --yes` | あり | なし | 閲覧権限の変更 |
+| `init` | なし | 設定 | なし |
+| `create --dry-run` | なし | なし | なし |
+| `create` | あり | 設定・同期状態 | 新規作成・閲覧権限の設定 |
+| `pull` | 読み取り | 取得ファイル・設定・同期状態 | なし |
+| `push --dry-run` | なし | なし | なし |
+| `push` | あり | 同期状態 | ファイル一式の置換 |
+| `status` / `diff` | なし | なし | なし |
+| `diff --remote` | 読み取り | なし | なし |
+| `rollback --dry-run` | 読み取り | なし | なし |
+| `rollback` | あり | なし | 過去のファイルを新バージョンとして反映 |
+| `open --print` | なし | なし | なし |
+| `open` | ブラウザが通信 | CLIからはなし | なし |
+| `delete` | あり | なし | Artifactを削除 |
+| `watch` | 変更時に通信 | 更新時に同期状態 | 変更時にファイル一式を置換 |
+
+`create` と `push` の `--dry-run` は配信先を確認しません。そのため、試行結果が成功しても認証や更新時の競合については未確認です。
+
+## 認証確認・一覧・詳細
+
+```bash
+artifact doctor
+artifact doctor --online
+artifact list --limit 60
+artifact info "$ARTIFACT_ID"
+artifact history "$ARTIFACT_ID"
+```
+
+`list --limit` の範囲は1〜100です。CLIはページを自動で巡回しないため、表示結果が全件であるとは限りません。
+
+`info` と `history` はIDまたはURLを省略できます。その場合、CLIは現在のディレクトリから親方向に `.artifact.toml` を探します。探索はGitリポジトリの境界で停止します。
+
+## プロジェクトの初期化
+
+```bash
+artifact init "$ARTIFACT_ID" --source ./dist --title "Dashboard"
+```
+
+- `ID`: 利用者は既存ArtifactのIDまたはURLを指定します。
+- `--source`: 利用者は現在のディレクトリ内のHTMLファイルまたは静的ディレクトリを指定します。既定値は `.` です。
+- `--title`: 利用者はローカル設定に保存するタイトルを指定できます。更新時、CLIは配信先に既存のタイトルがあればそちらを優先します。
+
+CLIは既存の設定を上書きしません。CLIはサーバー上のバージョンを取得しないため、初回の更新では `--base-version` を指定します。
+
+## 新規作成
+
+```bash
+artifact create ./dist --title "Dashboard" --label "first release"
+artifact create ./page.html --dry-run
+```
+
+- `PATH`: 利用者はHTMLファイルまたは静的ディレクトリを指定します。既定値は `.` です。
+- `--title`: 利用者はタイトルを指定できます。省略時、CLIは入力パスから名前を作ります。
+- `--label`: 利用者は作成するバージョンのラベルを指定できます。
+- `--dry-run`: CLIはファイル構成、ハッシュ、送信時の容量を表示します。
+
+CLIは作成後に `.artifact.toml` と `.artifact-state.json` を保存します。入力がディレクトリの場合、CLIはその中に保存します。入力がHTMLファイルの場合、CLIはファイルの親ディレクトリに保存します。ビルド処理が生成先を消去する構成では、利用者は設定を保管するプロジェクトルートで `init --source dist` を利用します。
+
+作成後の権限変更やローカル保存に失敗した場合でも、リモートの作成は完了している場合があります。呼び出し側は `artifact_id`、`remote_created`、`sharing_verified`、`local_state_saved` を確認します。利用者は同じ作成を繰り返す前に、返されたIDの状態を確認します。
+
+配信先への書き込み後にローカル保存が失敗した場合、CLIは `ok: false`、`remote_written: true`、`local_state_saved: false` と終了コード1を返します。CLIは完了した配信先の書き込みを取り消しません。この扱いは `push` にも適用します。
+
+## ファイルの取得
+
+```bash
+artifact pull "$ARTIFACT_ID" --output ./dashboard
+artifact pull "$ARTIFACT_ID" --output ./older-dashboard --version '履歴のバージョン'
+```
+
+- `--output` / `-o`: 利用者は存在していないディレクトリを指定します。親ディレクトリは既に存在している必要があります。
+- `--version`: 利用者は特定の保存済みバージョンを指定できます。省略時、CLIは現在の配信内容を取得します。
+
+CLIは全ファイルの取得と検証を完了してから保存先を作成します。CLIは元のファイルを取得するため、配信時にホスト側が挿入するスクリプトなどをローカル成果物に混ぜません。
+
+過去バージョンを取得した場合、保存される更新基準も過去バージョンになります。その後の `push` は、配信先の現在のバージョンと一致しなければ競合として停止します。
+
+## 更新
+
+```bash
+artifact push
+artifact push --title "Updated dashboard" --label "release 2"
+artifact push --base-version '確認した現在のバージョン'
+artifact push --artifact "$ARTIFACT_ID" --source ./dist --base-version '現在のバージョン'
+artifact push --dry-run
+```
+
+- `--artifact`: 利用者は更新先を指定できます。プロジェクト設定がある場合、CLIは設定と異なるIDを拒否します。
+- `--source`: 利用者は入力を指定できます。プロジェクト設定がある場合、CLIは設定と異なる入力を拒否します。
+- `--title` / `--label`: 利用者はタイトルまたはバージョンラベルを指定できます。`--title` を省略した場合、CLIは配信先の既存タイトルを保持します。
+- `--base-version`: CLIは保存した更新基準より、この明示値を優先します。
+- `--dry-run`: CLIはローカルで検証します。基準バージョンが未設定の場合、CLIは `requires_base_version: true` を返します。
+
+CLIは更新直前に現在の配信バージョンと基準を比較し、送信時にも `baseVersion` を付けます。競合が起きた場合、利用者は配信内容を新しいディレクトリへ取得し、変更を比較します。
+
+CLIは `.artifact.toml` の入力パスと同期状態を対応付けています。入力を変更する場合、利用者は設定を変更し、古い `.artifact-state.json` を除いたうえで確認済みの `--base-version` を指定します。
+
+## 状態と差分
+
+```bash
+artifact status
+artifact diff
+artifact diff --remote
+```
+
+`status` と通常の `diff` は、最後に保存したSHA-256と現在のファイルを比較します。`diff --remote` は現在の配信ファイルを取得して比較します。結果には追加・変更・削除のパスが含まれます。CLIは行単位の差分やファイル内容を表示しません。
+
+## 過去バージョンへの復元
+
+```bash
+artifact rollback --to-version '復元するバージョン' --dry-run
+artifact rollback --to-version '復元するバージョン' --base-version '現在のバージョン'
+```
+
+- `[ID]`: 利用者は対象IDまたはURLを指定できます。省略時、CLIはプロジェクト設定を使います。
+- `--to-version`: 利用者はサービスが保持している復元元のバージョンを指定します。
+- `--base-version`: 利用者は処理開始時の配信バージョンを条件にできます。省略時、CLIは読み取った現在のバージョンを送信時の条件にします。
+- `--label`: 利用者は復元により作成されるバージョンへラベルを付けられます。
+- `--dry-run`: CLIは履歴と元ファイルを取得・検証しますが、アップロードしません。
+
+CLIは過去の内容を新しいバージョンとして配信し、既存の履歴を保持します。CLIはローカルファイルと同期状態を変更しません。利用者は復元後の内容を新しいディレクトリへ `pull` してから編集を続けます。
+
+## 共有設定
+
+```bash
+artifact share
+artifact share "$ARTIFACT_ID" --mode private --yes
+artifact share "$ARTIFACT_ID" --mode org --yes
+```
+
+- `[ID]`: 利用者は対象IDまたはURLを指定できます。省略時、CLIはプロジェクト設定を使います。
+- `--mode private`: CLIは所有者だけが閲覧できる設定に変更し、個別に追加した閲覧者を外します。
+- `--mode org`: CLIは組織向けの閲覧設定へ変更します。CLIは既存の個別閲覧者の記録を保持します。
+- `--yes`: 利用者は共有設定の変更時にこの引数を指定します。
+
+`--mode` を省略した場合、CLIは設定を読み取るだけです。CLIはサーバーが示した変更可能な範囲を確認し、変更後の状態を再取得します。サーバー側で共有設定が固定されている場合、CLIは変更を行いません。
+
+## ファイル変更の監視
+
+```bash
+artifact watch
+artifact watch --interval-ms 2000 --debounce-ms 750
+artifact --json watch --once
+```
+
+- `--interval-ms`: 利用者は変更を調べる間隔をミリ秒で指定します。既定値は2000、範囲は200〜60000です。
+- `--debounce-ms`: 利用者は変更後に同じ内容であることを再確認する間隔をミリ秒で指定します。既定値は750、範囲は200〜10000です。
+- `--once`: CLIは1回確認し、変更がある場合だけ反映して終了します。
+
+CLIは保存済みの同期状態があるプロジェクトだけを監視します。`init` のみを実行したプロジェクトでは、利用者は確認済みのバージョンで `push` を行ってから監視を開始します。
+
+CLIは反映のたびに認証情報を読み直し、通常の `push` と同じバージョン条件を使用します。競合、期限切れ、ローカル同期状態の保存失敗、対象ID・入力パスの変更が起きた場合、CLIは停止します。利用者は `Ctrl+C` で監視を終了できます。
+
+## 表示と削除
+
+```bash
+artifact open
+artifact open "$ARTIFACT_ID" --print
+artifact delete "$ARTIFACT_ID" --yes
+```
+
+`open` は固定形式のClaude Code Artifact URLを構築します。`--print` はブラウザを起動しません。
+
+`delete` は明示したIDまたはURLと `--yes` の両方を要求します。CLIは省略したIDを設定から補いません。CLIはローカルのHTMLや設定ファイルを削除しません。

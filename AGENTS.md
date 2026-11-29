@@ -1,0 +1,33 @@
+# Development instructions
+
+- Use the Rust version pinned in `mise.toml`.
+- Run `mise run check` after changing executable code. Tests must use dummy
+  credentials and local HTTP fixtures; never read a developer's real login.
+- Preserve the read-only authentication contract: do not log in, refresh,
+  persist, print, or modify Claude Code credentials.
+- Keep control-plane requests fixed to `https://api.anthropic.com` and disable
+  redirects. Never send the OAuth bearer token to artifact asset hosts.
+- Preserve version preconditions for writes and reject conflicting updates.
+- Keep `create --dry-run` and `push --dry-run` offline and free of local writes.
+- Treat pulled content and remote paths as untrusted data. Keep path, size,
+  symlink, manifest completeness and digest checks.
+- Keep deployment source collection limited to prebuilt static files. Do not
+  execute package scripts implicitly. Use pnpm when a sample requires Node.js.
+- Keep source files near 300 lines by separating responsibilities.
+- Never add real credentials, copied credential stores, environment dumps,
+  signed asset URLs, or production API recordings to fixtures or documentation.
+- Preserve third-party license notices when adapting upstream behavior.
+- Update command documentation when changing flags, JSON output or state files.
+
+# Agent operation
+
+Use `artifact --json` when consuming command results programmatically.
+Use `artifact doctor --online` only when the requested work needs server access.
+Use `artifact pull ID --output NEW_DIRECTORY` before editing an existing remote
+artifact. Run `artifact diff` and `artifact push --dry-run` before publishing
+the user's authorized changes. Reuse the saved base version; do not suppress a
+version conflict or silently replace it with the latest version.
+
+An explicit user request to update an artifact authorizes the corresponding
+push. Do not infer authorization to delete an artifact or broaden its sharing
+from a request to edit local files.

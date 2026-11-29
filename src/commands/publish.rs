@@ -1,0 +1,236 @@
+use super::Context;
+use crate::api::{artifact_id, validate_version};
+use crate::config::{Project, State};
+use crate::error::{Error, Result};
+use crate::files::{collect, Bundle, MAX_BYTES};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+
+pub(super) struct PushOptions {
+    pub artifact: Option<String>,
+    pub source: Option<PathBuf>,
+    pub title: Option<String>,
+    pub label: Option<String>,
+    pub base_version: Option<String>,
+    pub dry_run: bool,
+}
+
+pub(super) async fn create(
+    context: &Context,
+    source: &Path,
+    title: Option<String>,
+    label: Option<String>,
+    dry_run: bool,
+) -> Result<Value> {
+    let bundle = collect(source)?;
+    let title = title.unwrap_or_else(|| {
+        source
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty() && *s != ".")
+            .unwrap_or("Artifact")
+            .to_owned()
+    });
+    let mut project = Project::for_source(
+        source,
+        "00000000-0000-0000-0000-000000000000".into(),
+        Some(title.clone()),
+    )?;
+    if !dry_run {
+        project.ensure_new()?;
+    }
+    let body = payload(&bundle, &title, "*", None, None, label.as_deref())?;
+    if dry_run {
+        return preview(&bundle, &body, "create");
+    }
+    let client = context.client()?;
+    let deployed = client.deploy(&body).await?;
+    project.config.artifact = deployed.artifact_id.clone();
+    let state = State::new(&project.config, deployed.version.clone(), bundle.sha256);
+    // Preserve the new ID even if the follow-up permission operation fails.
+    let saved = project.save_new().and_then(|()| project.save_state(&state));
+    let mut result = serde_json::to_value(&deployed)
+        .map_err(|_| Error::Protocol("Cannot encode deployment result".into()))?;
+    record_saved(&mut result, saved);
+    result["remote_created"] = json!(true);
+    result["files"] = json!(bundle.manifest.len());
+    match client.ensure_private(&deployed.artifact_id).await {
+        Ok(()) => {
+            result["share_mode"] = json!("owner");
+            result["shared"] = json!(false);
+            result["sharing_verified"] = json!(true);
+        }
+        Err(error) => {
+            result["ok"] = json!(false);
+            result["sharing_verified"] = json!(false);
+            result["error"] = error.as_json()["error"].clone();
+            result["message"] = json!("The artifact was created, but owner-only access could not be confirmed. Review its Share menu. Do not retry create; use this artifact_id.");
+        }
+    }
+    Ok(result)
+}
+
+pub(super) async fn push(context: &Context, options: PushOptions) -> Result<Value> {
+    push_checked(context, options, None).await
+}
+
+pub(super) async fn push_checked(
+    context: &Context,
+    options: PushOptions,
+    expected_hashes: Option<&std::collections::BTreeMap<String, String>>,
+) -> Result<Value> {
+    let start = options.source.clone().unwrap_or(std::env::current_dir()?);
+    let project = Project::find(&start)?;
+    let id = match options.artifact.as_deref() {
+        Some(input) => artifact_id(input)?,
+        None => project
+            .as_ref()
+            .map(|p| p.config.artifact.clone())
+            .ok_or_else(|| {
+                Error::Config(
+                    "Provide --artifact and --source, or run in an initialized project".into(),
+                )
+            })?,
+    };
+    if project.as_ref().is_some_and(|p| p.config.artifact != id) {
+        return Err(Error::Config("The explicit artifact does not match this project's target. Use a separate project directory.".into()));
+    }
+    let source = match options.source {
+        Some(path) => path,
+        None => project
+            .as_ref()
+            .ok_or_else(|| Error::Config("Provide --source".into()))?
+            .source()?,
+    };
+    if let Some(project) = &project {
+        if std::fs::canonicalize(&source)? != std::fs::canonicalize(project.source()?)? {
+            return Err(Error::Config("The source differs from .artifact.toml. Update the project source and remove its stale .artifact-state.json before pushing with an explicit base version.".into()));
+        }
+    }
+    let saved_state = project.as_ref().map(Project::state).transpose()?.flatten();
+    let base = options
+        .base_version
+        .or_else(|| saved_state.as_ref().map(|s| s.base_version.clone()));
+    if let Some(base) = &base {
+        validate_version(base)?;
+    }
+    let bundle = collect(&source)?;
+    if expected_hashes.is_some_and(|expected| expected != &bundle.sha256) {
+        return Err(Error::Validation("Files changed after the watch debounce interval. No upload was performed; restart watch when the source is stable.".into()));
+    }
+    let explicit_title = options.title;
+    let configured_title = project.as_ref().and_then(|p| p.config.title.clone());
+    if options.dry_run {
+        let body = payload(
+            &bundle,
+            explicit_title
+                .as_deref()
+                .or(configured_title.as_deref())
+                .unwrap_or("Artifact"),
+            "*",
+            Some(&id),
+            base.as_deref(),
+            options.label.as_deref(),
+        )?;
+        let mut result = preview(&bundle, &body, "push")?;
+        result["requires_base_version"] = json!(base.is_none());
+        result["remote_checked"] = json!(false);
+        return Ok(result);
+    }
+    let base = base.ok_or_else(|| Error::Config("No saved base version. Inspect artifact info, then provide --base-version <version> for the first push.".into()))?;
+    let client = context.client()?;
+    let current = client.detail(&id, None).await?;
+    if current.live.as_deref().unwrap_or(&current.version) != base {
+        return Err(Error::Conflict);
+    }
+    let title = explicit_title
+        .or(current.title)
+        .or(configured_title)
+        .unwrap_or_else(|| "Artifact".into());
+    let body = payload(
+        &bundle,
+        &title,
+        current.favicon.as_deref().unwrap_or("*"),
+        Some(&id),
+        Some(&base),
+        options.label.as_deref(),
+    )?;
+    let deployed = client.deploy(&body).await?;
+    let mut result = serde_json::to_value(&deployed)
+        .map_err(|_| Error::Protocol("Cannot encode deployment result".into()))?;
+    result["files"] = json!(bundle.manifest.len());
+    result["base_version"] = json!(base);
+    if let Some(project) = &project {
+        let state = State::new(&project.config, deployed.version, bundle.sha256);
+        record_saved(&mut result, project.save_state(&state));
+    } else {
+        result["local_state_saved"] = json!(false);
+        result["message"] = json!("Artifact updated. No project configuration was present; use the returned version as --base-version next time.");
+    }
+    Ok(result)
+}
+
+pub(super) fn payload(
+    bundle: &Bundle,
+    title: &str,
+    favicon: &str,
+    id: Option<&str>,
+    base: Option<&str>,
+    label: Option<&str>,
+) -> Result<Value> {
+    validate_label(title, "title", 256)?;
+    validate_label(favicon, "favicon", 64)?;
+    if let Some(label) = label {
+        validate_label(label, "label", 256)?;
+    }
+    let mut body =
+        json!({"title":title,"favicon":favicon,"manifest":bundle.manifest,"mode":"replace"});
+    if let Some(id) = id {
+        body["slug"] = json!(artifact_id(id)?);
+    }
+    if let Some(base) = base {
+        validate_version(base)?;
+        body["baseVersion"] = json!(base);
+    }
+    if let Some(label) = label {
+        body["label"] = json!(label);
+    }
+    let size = serde_json::to_vec(&body)
+        .map_err(|_| Error::Validation("Cannot encode upload".into()))?
+        .len();
+    if size > MAX_BYTES {
+        return Err(Error::Validation(
+            "The complete encoded upload exceeds 16 MiB".into(),
+        ));
+    }
+    Ok(body)
+}
+
+fn validate_label(text: &str, name: &str, max: usize) -> Result<()> {
+    if text.trim().is_empty() || text.chars().count() > max || text.chars().any(char::is_control) {
+        return Err(Error::Validation(format!(
+            "The {name} must contain 1–{max} characters without control characters"
+        )));
+    }
+    Ok(())
+}
+
+pub(super) fn preview(bundle: &Bundle, body: &Value, operation: &str) -> Result<Value> {
+    Ok(
+        json!({"dry_run":true,"operation":operation,"artifact_id":body.get("slug"),"base_version":body.get("baseVersion"),
+        "files":bundle.manifest.len(),"raw_bytes":bundle.raw_bytes,
+        "encoded_bytes":serde_json::to_vec(body).map_err(|_| Error::Validation("Cannot encode upload".into()))?.len(),
+        "paths":bundle.manifest.keys().collect::<Vec<_>>(),"sha256":bundle.sha256,"remote_written":false}),
+    )
+}
+
+fn record_saved(result: &mut Value, saved: Result<()>) {
+    result["local_state_saved"] = json!(saved.is_ok());
+    if let Err(error) = saved {
+        result["ok"] = json!(false);
+        result["remote_written"] = json!(true);
+        result["error"] = json!({"code":"local_metadata_write_failed","message":error.to_string()});
+        result["local_state_error"] = json!(error.to_string());
+        result["message"] = json!("The remote write succeeded but local metadata could not be saved. Keep artifact_id and version. Do not repeat create.");
+    }
+}

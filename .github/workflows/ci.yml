@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.100.1"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Check (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15-intel, windows-2025]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal --component rustfmt --component clippy
+      - name: Check formatting
+        run: cargo "+$RUST_VERSION" fmt --all -- --check
+      - name: Check lints
+        run: cargo "+$RUST_VERSION" clippy --locked --all-targets -- -D warnings
+      - name: Run fixture tests
+        run: cargo "+$RUST_VERSION" test --locked
+
+  dependencies:
+    name: Dependency checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install "$RUST_VERSION" --profile minimal
+      - name: Install pinned dependency checkers
+        run: |
+          cargo "+$RUST_VERSION" install --locked cargo-audit --version 0.23.0
+          cargo "+$RUST_VERSION" install --locked cargo-deny --version 0.22.2
+      - name: Check vulnerability advisories
+        run: cargo "+$RUST_VERSION" audit
+      - name: Check dependency policy
+        run: cargo "+$RUST_VERSION" deny check

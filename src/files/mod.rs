@@ -1,0 +1,79 @@
+//! Validated static assets and no-overwrite snapshot storage.
+
+mod collect;
+mod mime;
+mod paths;
+mod snapshot;
+
+pub use collect::collect;
+pub use paths::{validate_path, validate_set};
+pub use snapshot::{write_snapshot, write_snapshot_with};
+
+use crate::error::{Error, Result};
+use base64::{engine::general_purpose::STANDARD, Engine};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+
+pub const MAX_FILES: usize = 256;
+pub const MAX_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct UploadFile {
+    pub content: String,
+    #[serde(rename = "contentType")]
+    pub content_type: String,
+}
+
+#[derive(Debug)]
+pub struct Bundle {
+    pub manifest: BTreeMap<String, UploadFile>,
+    pub raw_bytes: usize,
+    pub sha256: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct FileBytes {
+    pub path: String,
+    pub content_type: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Validate and encode original bytes using the Frame manifest format.
+pub fn bundle_from_files(files: &[FileBytes]) -> Result<Bundle> {
+    validate_set(files.iter().map(|file| file.path.as_str()))?;
+    let mut bundle = Bundle {
+        manifest: BTreeMap::new(),
+        raw_bytes: 0,
+        sha256: BTreeMap::new(),
+    };
+    for file in files {
+        bundle.raw_bytes = bundle
+            .raw_bytes
+            .checked_add(file.bytes.len())
+            .ok_or_else(|| Error::Validation("Asset size exceeds 16 MiB.".into()))?;
+        if bundle.raw_bytes > MAX_BYTES {
+            return Err(Error::Validation("Asset size exceeds 16 MiB.".into()));
+        }
+        let text = mime::is_text(&file.content_type)?;
+        let content = if text {
+            std::str::from_utf8(&file.bytes)
+                .map_err(|_| Error::Validation(format!("Asset is not valid UTF-8: {}", file.path)))?
+                .to_owned()
+        } else {
+            STANDARD.encode(&file.bytes)
+        };
+        bundle.sha256.insert(
+            file.path.clone(),
+            format!("{:x}", Sha256::digest(&file.bytes)),
+        );
+        bundle.manifest.insert(
+            file.path.clone(),
+            UploadFile {
+                content,
+                content_type: file.content_type.clone(),
+            },
+        );
+    }
+    Ok(bundle)
+}

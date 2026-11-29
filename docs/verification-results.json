@@ -1,0 +1,60 @@
+{
+  "format": {
+    "exit_code": 0
+  },
+  "clippy": {
+    "exit_code": 0
+  },
+  "tests": {
+    "exit_code": 0,
+    "passed": 74
+  },
+  "release": {
+    "exit_code": 0
+  },
+  "deny": {
+    "exit_code": 0,
+    "warnings": [
+      "duplicate",
+      "duplicate",
+      "duplicate"
+    ]
+  },
+  "audit": {
+    "exit_code": 0,
+    "vulnerabilities": 0,
+    "warnings": 0,
+    "database_commit": "ea5dfbd1213db9152043a034f2838f9cbf7a2585"
+  },
+  "environment": {
+    "os": "Linux x86_64",
+    "rust": "1.100.1",
+    "date_jst": "2026-11-30"
+  },
+  "not_tested": [
+    "live Claude account",
+    "macOS Keychain access",
+    "macOS or Windows native execution",
+    "ARM builds",
+    "GitHub Actions execution"
+  ],
+  "sample_dry_run": {
+    "artifact_id": null,
+    "base_version": null,
+    "dry_run": true,
+    "encoded_bytes": 1278,
+    "files": 2,
+    "ok": true,
+    "operation": "create",
+    "paths": [
+      "index.html",
+      "style.css"
+    ],
+    "raw_bytes": 1073,
+    "remote_written": false,
+    "sha256": {
+      "index.html": "9e225f91ebd26f0899a1a5a8b1e2835d706846dbe6dca0601a8d74ee4dab2c1f",
+      "style.css": "33cfc53b3aca0c4c457fcc8bab401569d0ba61f54e4a7deb2396ca80f824856b"
+    }
+  }
+}
