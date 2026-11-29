@@ -1,15 +1,15 @@
 ---
 name: manage-claude-artifacts
-description: "自作のRust製artifact-cliを使い、Claude Code Artifactsの一覧取得、原本取得、編集、作成、更新、履歴確認、復元を行う。利用者がCodexからClaude Code Artifactを編集したい場合や、artifact-cliの操作を依頼した場合に使用する。対象はclaude.ai/code/artifactのURLで、通常のClaudeチャットのArtifact全般には適用しない。"
+description: "自作のRust製artifact-cliを使い、Claude Artifactsの一覧取得、原本取得、編集、作成、更新、履歴確認、復元を行う。利用者がCodexからClaude Artifactを編集したい場合や、artifact-cliの操作を依頼した場合に使用する。作成元（Claude Code、チャット、Cowork、Design）を問わず、claude.ai/artifactとclaude.ai/code/artifactのURLを対象にする。"
 ---
 
-# Claude Code Artifacts CLI
+# Claude Artifacts CLI
 
 Use the standalone `artifact` executable built from the user's Rust `artifact-cli` project. Do not substitute the npm package `claude-artifacts`, an MCP server, or a separate OAuth implementation.
 
 ## Locate the executable
 
-1. Check `command -v artifact`, `artifact --version`, and `artifact --help`. Verify that the help identifies Claude Code Artifacts; another program may use the same binary name.
+1. Check `command -v artifact`, `artifact --version`, and `artifact --help`. Verify that the help identifies Claude Artifacts and Claude Code credentials; another program may use the same binary name.
 2. If the binary is absent and the user supplied the Rust project, follow that project's `AGENTS.md` and README. Use `mise install`, `mise run check`, and `mise run install`. A built executable can also run as `mise exec -- cargo run --locked -- <arguments>`.
 3. If neither the binary nor its source project is available, state that limit. Do not claim to have edited an artifact or install an unrelated package.
 
@@ -23,7 +23,7 @@ Use the standalone `artifact` executable built from the user's Rust `artifact-cl
 
 ## Edit an existing artifact
 
-1. Resolve the exact requested UUID or `https://claude.ai/code/artifact/<UUID>` URL. For an ambiguous selection, read `artifact --json list` and resolve the target from the user's request.
+1. Resolve the exact requested UUID, `https://claude.ai/artifact/<UUID>` URL, or `https://claude.ai/code/artifact/<UUID>` URL. `list` includes every surface and shared artifacts; check `source_surface` and `relation`. For an ambiguous selection, read `artifact --json list` and resolve the target from the user's request.
 2. Read `artifact --json info <target>` when metadata helps confirm the target.
 3. Pull into a new task directory: `artifact --json pull <target> --output <new-directory>`. Existing destinations are never overwritten.
 4. Edit the downloaded static files. Downloaded output may not contain the original React/Astro source project. Preserve unrelated files and avoid inventing missing source files.

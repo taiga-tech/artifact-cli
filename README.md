@@ -1,10 +1,10 @@
 # artifact-cli
 
-`artifact-cli` は、Claude Codeで保存した認証情報を使い、Claude Code Artifactsを操作するRust製CLIです。実行ファイル名は `artifact` です。Codexなどのエージェントも通常のシェルコマンドとして実行できます。
+`artifact-cli` は、Claude Codeで保存した認証情報を使い、Claude Artifactsを操作するRust製CLIです。実行ファイル名は `artifact` です。Codexなどのエージェントも通常のシェルコマンドとして実行できます。
 
 CLIは既存のアクセストークンを読み取り、Artifact用のHTTP APIへ直接通信します。CLIはログイン処理、トークン更新、MCPサーバーを実装していません。
 
-対象は `https://claude.ai/code/artifact/<UUID>` 形式の **Claude Code Artifacts** です。この実装は、通常のClaudeチャットで作成したArtifacts全般への対応を示すものではありません。
+対象は作成元（Claude Code、チャット、Cowork、Designなど）を問わず、アカウントから見える全てのArtifactです。CLIは `https://claude.ai/artifact/<UUID>` 形式のURLを出力し、入力としてはUUID、`https://claude.ai/artifact/<UUID>`、`https://claude.ai/code/artifact/<UUID>` を受け付けます。
 
 ## 実装範囲と確認状況
 
@@ -102,7 +102,7 @@ CLIはアクセストークンの期限切れ、または残り60秒以下を検
 
 ## 既存Artifactを編集する
 
-利用者は `list` から取得したID、またはClaude Code ArtifactのURLを指定します。
+利用者は `list` から取得したID、またはArtifactのURLを指定します。
 
 ```bash
 artifact list
@@ -165,7 +165,7 @@ title = "Dashboard"
 | コマンド | 処理 |
 | --- | --- |
 | `doctor [--online]` | ローカル認証情報を確認。`--online` はAPIへの読み取りを追加 |
-| `list [--limit 60]` | Claude Code Artifactsの一覧を取得。指定範囲は1〜100件 |
+| `list [--limit 1000]` | 全サーフェスと共有分を含むArtifactの一覧を取得。指定範囲は1〜1000件 |
 | `info [IDまたはURL]` | 詳細情報を取得。省略時はプロジェクト設定を利用 |
 | `init ID --source PATH` | ローカルディレクトリを既存Artifactに関連付け |
 | `create [PATH]` | 静的ファイルから新規作成 |

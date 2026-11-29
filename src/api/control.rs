@@ -2,7 +2,7 @@ use crate::error::{Error, Result};
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
 
-use super::{artifact_id, validate_version, ApiClient, ArtifactMetadata, Deployment};
+use super::{artifact_id, artifact_url, validate_version, ApiClient, ArtifactMetadata, Deployment};
 
 impl ApiClient {
     pub async fn list(&self, limit: u32) -> Result<Value> {
@@ -24,16 +24,13 @@ impl ApiClient {
             .and_then(Value::as_array)
             .ok_or_else(|| Error::Protocol("API returned an invalid artifact list".into()))?;
         let mut artifacts = Vec::new();
-        for frame in frames
-            .iter()
-            .filter(|value| value.get("source_surface").and_then(Value::as_str) == Some("code"))
-        {
+        for frame in frames {
             let id = frame
                 .get("slug")
                 .and_then(Value::as_str)
                 .ok_or_else(|| Error::Protocol("Artifact list entry has no ID".into()))?;
             let id = artifact_id(id)?;
-            let mut safe = json!({"artifact_id":id,"artifact_url":format!("https://claude.ai/code/artifact/{id}")});
+            let mut safe = json!({"artifact_id":id,"artifact_url":artifact_url(&id)});
             for key in ["title", "label", "owner_email", "source_surface"] {
                 if let Some(value) = frame.get(key).and_then(Value::as_str) {
                     safe[key] = json!(value);
@@ -125,7 +122,7 @@ impl ApiClient {
             return Err(incomplete_deploy());
         }
         Ok(Deployment {
-            artifact_url: format!("https://claude.ai/code/artifact/{id}"),
+            artifact_url: artifact_url(&id),
             artifact_id: id,
             version: version.to_owned(),
             share_mode: raw.get("read").and_then(Value::as_str).map(str::to_owned),
@@ -169,7 +166,7 @@ impl ApiClient {
             versions.push(item);
         }
         Ok(
-            json!({"artifact_id":id,"artifact_url":format!("https://claude.ai/code/artifact/{id}"),"live":live,"versions":versions}),
+            json!({"artifact_id":id,"artifact_url":artifact_url(&id),"live":live,"versions":versions}),
         )
     }
 

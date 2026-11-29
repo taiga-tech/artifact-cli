@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::json;
 use wiremock::{
-    matchers::{body_partial_json, header, method, path},
+    matchers::{body_partial_json, header, method, path, query_param},
     Mock, MockServer, ResponseTemplate,
 };
 
@@ -16,9 +16,41 @@ fn ids_reject_foreign_origins_and_versions_reject_paths() {
     assert!(artifact_id(&format!("https://claude.ai.evil.test/code/artifact/{ID}")).is_err());
     assert!(artifact_id(&format!("https://user@claude.ai/code/artifact/{ID}")).is_err());
     assert!(artifact_id(&format!("https://claude.ai/code/artifact/{ID}?token=value")).is_err());
+    assert_eq!(
+        artifact_id(&format!("https://claude.ai/artifact/{ID}")).unwrap(),
+        ID
+    );
+    assert!(artifact_id(&format!("https://claude.ai/other/{ID}")).is_err());
     assert!(artifact_id("../../credentials").is_err());
     assert!(validate_version("../other").is_err());
     assert!(validate_version("v1?secret").is_err());
+}
+
+#[tokio::test]
+async fn list_returns_every_surface_and_shared_artifacts() {
+    const CHAT: &str = "22222222-2222-4222-8222-222222222222";
+    const SHARED: &str = "33333333-3333-4333-8333-333333333333";
+    let server = MockServer::start().await;
+    Mock::given(method("GET")).and(path("/api/frame/frames")).and(query_param("limit", "3"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"frames":[
+            {"slug":CHAT,"source_surface":"chat","rel":"mine","title":"Chat"},
+            {"slug":ID,"source_surface":"code","rel":"mine","title":"Code"},
+            {"slug":SHARED,"rel":"shared","title":"Shared","thumbImgURL":"https://secret.test/?token=private"}
+        ]}))).expect(1).mount(&server).await;
+    let list = ApiClient::mock(&server.uri()).list(3).await.unwrap();
+    let artifacts = list["artifacts"].as_array().unwrap();
+    assert_eq!(artifacts.len(), 3);
+    assert_eq!(
+        artifacts[0]["artifact_url"],
+        format!("https://claude.ai/artifact/{CHAT}")
+    );
+    assert_eq!(
+        artifacts[1]["artifact_url"],
+        format!("https://claude.ai/artifact/{ID}")
+    );
+    assert_eq!(artifacts[2]["relation"], "shared");
+    assert!(artifacts[2].get("source_surface").is_none());
+    assert!(!list.to_string().contains("secret.test"));
 }
 
 #[tokio::test]
