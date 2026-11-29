@@ -29,7 +29,7 @@ CLIは通信先を `https://api.anthropic.com` に固定します。CLIはHTTPS�
 | `GET` / `PATCH` | `/api/frame/perm/{UUID}` | 閲覧権限の取得・変更 |
 | `DELETE` | `/api/frame/{UUID}` | 削除 |
 
-CLIは一覧のうち `source_surface == "code"` の項目だけを表示します。IDはUUIDとして検証します。バージョン文字列はASCIIの英数字・ハイフン・アンダースコアの1〜128文字に制限します。
+CLIは一覧の全項目を表示し、`source_surface` で絞り込みません。2026-11-30の確認では、`https://claude.ai/artifact/<UUID>` はClaude Codeとチャットの両方で作成したArtifactをブラウザで開けました。CLIはこの形式を全てのArtifact URLの出力に使います。2026-11-30の実アカウント確認では、このAPIはページ送り用のカーソルを返さず、`offset` などのパラメータを無視し、`limit` 以下の全件を返しました。IDはUUIDとして検証します。バージョン文字列はASCIIの英数字・ハイフン・アンダースコアの1〜128文字に制限します。
 
 ## アップロード
 

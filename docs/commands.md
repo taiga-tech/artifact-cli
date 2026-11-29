@@ -44,12 +44,12 @@
 ```bash
 artifact doctor
 artifact doctor --online
-artifact list --limit 60
+artifact list
 artifact info "$ARTIFACT_ID"
 artifact history "$ARTIFACT_ID"
 ```
 
-`list --limit` の範囲は1〜100です。CLIはページを自動で巡回しないため、表示結果が全件であるとは限りません。
+`list` は作成元のサーフェス（`code`、`chat`、`cowork`、`design` など）で絞り込まず、共有されたArtifactも含めて表示します。各項目の `source_surface` と `relation` で区別できます。`artifact_url` は作成元を問わず `https://claude.ai/artifact/<UUID>` です。`gallery_url` はClaude CodeのArtifactギャラリーを指します。`list --limit` の範囲は1〜1000、既定値は1000です。APIはページ送り用のカーソルを返さず、`limit` 以下の全件を1回で返します。
 
 `info` と `history` はIDまたはURLを省略できます。その場合、CLIは現在のディレクトリから親方向に `.artifact.toml` を探します。探索はGitリポジトリの境界で停止します。
 
@@ -181,6 +181,6 @@ artifact open "$ARTIFACT_ID" --print
 artifact delete "$ARTIFACT_ID" --yes
 ```
 
-`open` は固定形式のClaude Code Artifact URLを構築します。`--print` はブラウザを起動しません。
+`open` は固定形式のArtifact URL（`https://claude.ai/artifact/<UUID>`）を構築します。`--print` はブラウザを起動しません。
 
 `delete` は明示したIDまたはURLと `--yes` の両方を要求します。CLIは省略したIDを設定から補いません。CLIはローカルのHTMLや設定ファイルを削除しません。

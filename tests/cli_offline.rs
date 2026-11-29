@@ -161,7 +161,7 @@ fn initialization_and_url_printing_are_offline_but_info_requires_credentials() {
     let opened = result(&run(&site, &credentials, &["open", "--print"]), 0);
     assert_eq!(
         opened["artifact_url"],
-        format!("https://claude.ai/code/artifact/{ID}")
+        format!("https://claude.ai/artifact/{ID}")
     );
     assert_eq!(opened["browser_opened"], false);
     let info = result(&run(&site, &credentials, &["info"]), 3);

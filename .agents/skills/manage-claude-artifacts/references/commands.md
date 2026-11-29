@@ -58,4 +58,4 @@ Exit codes: `0` success, `1` remote/filesystem/partial failure, `2` invalid inpu
 - Hidden paths, `node_modules`, and `target` are skipped on collection. Symlinks, unsafe paths, unsupported upload types, and invalid UTF-8 text are rejected.
 - Directory pushes replace the complete deployed file set. Removed local files disappear from the next version.
 - `diff` reports added/modified/deleted paths and hashes, not a line-by-line diff. `diff --remote` performs a service read.
-- Runtime databases, backend services, and ordinary Claude chat Artifacts are outside this CLI's verified scope.
+- Artifacts from every surface are in scope. Reads (`list`, `info`, `history`) are verified for Code, chat, Cowork and Design artifacts; artifacts shared by others may return HTTP 403 for `info`. Runtime databases and backend services are outside this CLI's scope.

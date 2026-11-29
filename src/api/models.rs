@@ -25,7 +25,7 @@ impl ArtifactMetadata {
     pub fn to_public_json(&self) -> Value {
         json!({
             "artifact_id": self.id,
-            "artifact_url": format!("https://claude.ai/code/artifact/{}", self.id),
+            "artifact_url": super::artifact_url(&self.id),
             "version": self.version,
             "live": self.live,
             "title": self.title,

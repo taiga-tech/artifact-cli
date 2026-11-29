@@ -65,7 +65,7 @@ pub(super) async fn pull(
         project.save_state(&state)
     })?;
     Ok(
-        json!({"artifact_id":id,"artifact_url":format!("https://claude.ai/code/artifact/{id}"),
+        json!({"artifact_id":id,"artifact_url":crate::api::artifact_url(&id),
         "version":snapshot.metadata.version,"files":snapshot.assets.len(),"bytes":snapshot.bytes,
         "directory":std::fs::canonicalize(destination)?,"message":"Original files and synchronization metadata saved."}),
     )

@@ -121,7 +121,7 @@ fn public_sharing(id: &str, value: &Value) -> Result<Value> {
         });
     Ok(json!({
         "artifact_id":id,
-        "artifact_url":format!("https://claude.ai/code/artifact/{id}"),
+        "artifact_url":super::artifact_url(id),
         "share_mode":mode,
         "user_count":read_users(value)?.len(),
         "read_mode_frozen":value.get("readModeFrozen").and_then(Value::as_bool).unwrap_or(false),

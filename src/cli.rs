@@ -5,7 +5,7 @@ use std::path::PathBuf;
 #[command(
     name = "artifact",
     version,
-    about = "Manage Claude Code Artifacts with existing Claude Code credentials"
+    about = "Manage Claude Artifacts with existing Claude Code credentials"
 )]
 #[command(
     after_help = "Credentials stay in Claude Code. This CLI never logs in or refreshes tokens.\nUse artifact <command> --help for command-specific options."
@@ -28,9 +28,9 @@ pub enum Command {
         #[arg(long)]
         online: bool,
     },
-    /// List Claude Code artifacts (the API returns a bounded result set).
+    /// List all artifacts visible to the account, including other surfaces and shared ones.
     List {
-        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u32).range(1..=100))]
+        #[arg(long, default_value_t = 1000, value_parser = clap::value_parser!(u32).range(1..=1000))]
         limit: u32,
     },
     /// Show artifact metadata without credentials or signed URLs.

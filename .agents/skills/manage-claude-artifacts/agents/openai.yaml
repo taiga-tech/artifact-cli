@@ -1,7 +1,7 @@
 interface:
   display_name: Claude Artifacts CLI
   short_description: Claude Codeの既存認証を使うRust製CLIでArtifactを取得・更新する
-  default_prompt: $manage-claude-artifacts を使って、指定したClaude Code Artifactを取得し、依頼した変更を反映してください。
+  default_prompt: $manage-claude-artifacts を使って、指定したClaude Artifactを取得し、依頼した変更を反映してください。
   icon_small: assets/icon.svg
   icon_large: assets/icon.svg
 policy:

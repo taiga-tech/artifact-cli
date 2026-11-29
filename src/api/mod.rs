@@ -164,6 +164,11 @@ impl ApiClient {
     }
 }
 
+/// Viewer URL for an artifact from any surface (Code, chat, Cowork, Design).
+pub fn artifact_url(id: &str) -> String {
+    format!("https://claude.ai/artifact/{id}")
+}
+
 pub fn artifact_id(input: &str) -> Result<String> {
     let value = if let Ok(url) = Url::parse(input) {
         if url.scheme() != "https"
@@ -175,13 +180,13 @@ pub fn artifact_id(input: &str) -> Result<String> {
             || url.fragment().is_some()
         {
             return Err(Error::Validation(
-                "Expected a Claude Code artifact UUID or https://claude.ai/code/artifact/<UUID>"
-                    .into(),
+                "Expected an artifact UUID or https://claude.ai/[code/]artifact/<UUID>".into(),
             ));
         }
         let path = url.path().trim_end_matches('/');
         path.strip_prefix("/code/artifact/")
-            .ok_or_else(|| Error::Validation("Invalid Claude Code artifact URL".into()))?
+            .or_else(|| path.strip_prefix("/artifact/"))
+            .ok_or_else(|| Error::Validation("Invalid Claude artifact URL".into()))?
             .to_owned()
     } else {
         input.to_owned()

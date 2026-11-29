@@ -1,4 +1,4 @@
-use crate::api::artifact_id;
+use crate::api::{artifact_id, artifact_url};
 use crate::config::{compare_hashes, Config, Project};
 use crate::error::{Error, Result};
 use crate::files::collect;
@@ -60,7 +60,7 @@ pub(super) fn status() -> Result<Value> {
 }
 
 pub(super) fn open(id: &str, print_only: bool) -> Result<Value> {
-    let url = format!("https://claude.ai/code/artifact/{}", artifact_id(id)?);
+    let url = artifact_url(&artifact_id(id)?);
     if !print_only {
         #[cfg(target_os = "macos")]
         let status = std::process::Command::new("/usr/bin/open")
