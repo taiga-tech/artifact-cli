@@ -4,7 +4,7 @@
 
 Use `artifact --json create ./dist --title "Title" --dry-run`, then the same command without `--dry-run` when creation is authorized. A single HTML file is also supported. The CLI requires prebuilt static output; it does not install dependencies or build source projects. Use pnpm for a requested JavaScript build.
 
-The CLI writes `.artifact.toml` and `.artifact-state.json` beside a source HTML file or within a source directory. The files contain the target, relative source path, baseline version, and hashes; no credentials.
+The CLI writes `.artifact.toml` and `.artifact-state.json` beside a source HTML file or within a source directory. The files contain the target, relative source path, baseline version, and hashes, plus the type-owned paths of a typed artifact; no credentials.
 
 Creation and owner-only permission enforcement are separate requests. Creation is not guaranteed to be private from the first instant. If the user requires atomic confidentiality, explain the limitation before publishing sensitive material rather than claiming a guarantee.
 
@@ -57,5 +57,6 @@ Exit codes: `0` success, `1` remote/filesystem/partial failure, `2` invalid inpu
 - `index.html` is required. Binary upload content uses Base64.
 - Hidden paths, `node_modules`, and `target` are skipped on collection. Symlinks, unsafe paths, unsupported upload types, and invalid UTF-8 text are rejected.
 - Directory pushes replace the complete deployed file set. Removed local files disappear from the next version.
+- Typed artifacts (slides, documents, design systems) mix type-owned files (`index.html`, `SKILL.md`, `artifact-type/`) with the artifact's own files (such as `project/`). `pull` records the type files in `.artifact-state.json`; `push` and `rollback` leave them out (`type_files_excluded`). Edit only the artifact's own files; a changed type file stops the push before upload.
 - `diff` reports added/modified/deleted paths and hashes, not a line-by-line diff. `diff --remote` performs a service read.
 - Artifacts from every surface are in scope. Reads (`list`, `info`, `history`) are verified for Code, chat, Cowork and Design artifacts; artifacts shared by others may return HTTP 403 for `info`. Runtime databases and backend services are outside this CLI's scope.

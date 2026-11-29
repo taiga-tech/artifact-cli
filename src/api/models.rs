@@ -1,6 +1,7 @@
 use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
 use super::validate_version;
@@ -35,6 +36,17 @@ impl ArtifactMetadata {
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         })
+    }
+
+    /// Files owned by the artifact's type (path -> SHA-256 when known).
+    /// The service rejects writes to these paths; uploads must leave them out.
+    pub fn type_files(&self) -> BTreeMap<String, Option<String>> {
+        self.files
+            .iter()
+            .flatten()
+            .filter(|entry| entry.src.is_some())
+            .map(|entry| (entry.path.clone(), entry.sha256.clone()))
+            .collect()
     }
 
     pub(super) fn from_value(id: String, mut value: Value) -> Result<Self> {
@@ -101,6 +113,9 @@ pub(super) struct FileEntry {
     pub content_type: String,
     pub size: Option<u64>,
     pub sha256: Option<String>,
+    /// Present when the file is served from the artifact's type, not its own files.
+    #[serde(default)]
+    pub src: Option<Value>,
 }
 
 #[derive(Serialize)]

@@ -6,6 +6,9 @@ mod sync;
 mod tests_remote;
 #[cfg(test)]
 mod tests_remote_failure;
+#[cfg(test)]
+mod tests_typed;
+mod typed;
 mod watch;
 
 use crate::api::{artifact_id, ApiClient};

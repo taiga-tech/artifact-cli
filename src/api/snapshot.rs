@@ -81,6 +81,7 @@ impl ApiClient {
                 content_type: "text/html".into(),
                 size: None,
                 sha256: None,
+                src: None,
             }]);
         }
         if !response.status().is_success() {

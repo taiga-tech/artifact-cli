@@ -3,7 +3,7 @@ use crate::api::validate_version;
 use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -13,6 +13,9 @@ pub struct State {
     pub source: String,
     pub base_version: String,
     pub sha256: BTreeMap<String, String>,
+    /// Paths owned by the artifact's type. Pushes leave them out of the upload.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub type_files: BTreeSet<String>,
 }
 
 impl State {
@@ -23,7 +26,13 @@ impl State {
             source: config.source.clone(),
             base_version,
             sha256,
+            type_files: BTreeSet::new(),
         }
+    }
+
+    pub fn with_type_files(mut self, type_files: BTreeSet<String>) -> Self {
+        self.type_files = type_files;
+        self
     }
 
     pub fn validate(&self, config: &Config) -> Result<()> {
@@ -37,6 +46,14 @@ impl State {
         }
         validate_version(&self.base_version)?;
         crate::files::validate_set(self.sha256.keys().map(String::as_str))?;
+        if !self
+            .type_files
+            .is_subset(&self.sha256.keys().cloned().collect())
+        {
+            return Err(Error::Config(
+                "Synchronization state lists a type file without a checksum".into(),
+            ));
+        }
         if self
             .sha256
             .values()

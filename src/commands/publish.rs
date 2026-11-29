@@ -1,9 +1,11 @@
+use super::typed::exclude_type_files;
 use super::Context;
 use crate::api::{artifact_id, validate_version};
 use crate::config::{Project, State};
 use crate::error::{Error, Result};
 use crate::files::{collect, Bundle, MAX_BYTES};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub(super) struct PushOptions {
@@ -121,8 +123,18 @@ pub(super) async fn push_checked(
     let explicit_title = options.title;
     let configured_title = project.as_ref().and_then(|p| p.config.title.clone());
     if options.dry_run {
+        let recorded: BTreeMap<_, _> = saved_state
+            .iter()
+            .flat_map(|state| {
+                state
+                    .type_files
+                    .iter()
+                    .map(|path| (path.clone(), state.sha256.get(path).cloned()))
+            })
+            .collect();
+        let (upload, excluded) = exclude_type_files(&bundle, &recorded)?;
         let body = payload(
-            &bundle,
+            &upload,
             explicit_title
                 .as_deref()
                 .or(configured_title.as_deref())
@@ -132,7 +144,8 @@ pub(super) async fn push_checked(
             base.as_deref(),
             options.label.as_deref(),
         )?;
-        let mut result = preview(&bundle, &body, "push")?;
+        let mut result = preview(&upload, &body, "push")?;
+        result["type_files_excluded"] = json!(excluded);
         result["requires_base_version"] = json!(base.is_none());
         result["remote_checked"] = json!(false);
         return Ok(result);
@@ -143,12 +156,14 @@ pub(super) async fn push_checked(
     if current.live.as_deref().unwrap_or(&current.version) != base {
         return Err(Error::Conflict);
     }
+    let type_files = current.type_files();
+    let (upload, excluded) = exclude_type_files(&bundle, &type_files)?;
     let title = explicit_title
         .or(current.title)
         .or(configured_title)
         .unwrap_or_else(|| "Artifact".into());
     let body = payload(
-        &bundle,
+        &upload,
         &title,
         current.favicon.as_deref().unwrap_or("*"),
         Some(&id),
@@ -158,10 +173,12 @@ pub(super) async fn push_checked(
     let deployed = client.deploy(&body).await?;
     let mut result = serde_json::to_value(&deployed)
         .map_err(|_| Error::Protocol("Cannot encode deployment result".into()))?;
-    result["files"] = json!(bundle.manifest.len());
+    result["files"] = json!(upload.manifest.len());
+    result["type_files_excluded"] = json!(excluded);
     result["base_version"] = json!(base);
     if let Some(project) = &project {
-        let state = State::new(&project.config, deployed.version, bundle.sha256);
+        let state = State::new(&project.config, deployed.version, bundle.sha256)
+            .with_type_files(type_files.into_keys().collect());
         record_saved(&mut result, project.save_state(&state));
     } else {
         result["local_state_saved"] = json!(false);

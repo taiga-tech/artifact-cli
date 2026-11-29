@@ -52,7 +52,9 @@ CLIはファイル名をキーにしたmanifestを送信します。次のJSON�
 }
 ```
 
-新規作成時、CLIは `slug` と `baseVersion` を省略します。更新時、CLIは更新先の `slug` と基準となる `baseVersion` を指定します。`mode: replace` は配信ファイル一式の置換を表します。
+新規作成時、CLIは `slug` と `baseVersion` を省略します。更新時、CLIは更新先の `slug` と基準となる `baseVersion` を指定します。`mode: replace` は配信ファイル一式の置換を表します。2026-11-30の実アカウント確認では、サービスは `mode` として `replace` と `patch` を受け付けました（`patch` は送ったファイルだけを更新し、`null` の項目を削除します）。CLIは `replace` だけを使います。
+
+型付きArtifactの詳細情報では、型が管理するファイルの各項目に `src`（型のArtifact IDとバージョン）が付きます。サービスはこれらのパスへの書き込みを `422`（`this file belongs to the artifact's type and can't be changed here`）で拒否し、`replace` で自身のファイルだけを送った場合は型のファイルを保持しました。manifestの項目で `src` などによる参照は受け付けられませんでした。
 
 CLIはテキストをUTF-8として送信し、画像などのバイナリをBase64として送信します。CLIは1回の送信について、最大256ファイル、元データ合計16 MiB、JSON全体16 MiBの制限を適用します。
 
