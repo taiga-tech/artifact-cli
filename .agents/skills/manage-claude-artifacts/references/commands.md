@@ -55,7 +55,7 @@ Exit codes: `0` success, `1` remote/filesystem/partial failure, `2` invalid inpu
 ## Static asset boundaries
 
 - New directory exports only; existing directories are not overwritten.
-- At most 256 files, 16 MiB of raw files, and 16 MiB of encoded upload JSON.
+- One upload carries at most 256 files and 16 MiB of encoded JSON; a typed artifact's type files are not uploaded and do not count. Pulled copies and local collection allow up to 4080 files and 256 MiB.
 - `index.html` is required. Binary upload content uses Base64.
 - Hidden paths, `node_modules`, and `target` are skipped on collection. Symlinks, unsafe paths, unsupported upload types, and invalid UTF-8 text are rejected.
 - Directory pushes replace the complete deployed file set. Removed local files disappear from the next version.

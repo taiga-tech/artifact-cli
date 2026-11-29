@@ -1,4 +1,7 @@
-use super::{bundle_from_files, mime, validate_path, Bundle, FileBytes, MAX_BYTES, MAX_FILES};
+use super::{
+    bundle_from_files, mime, validate_path, Bundle, FileBytes, MAX_BYTES, MAX_LOCAL_BYTES,
+    MAX_LOCAL_FILES,
+};
 use crate::error::{Error, Result};
 use std::fs::{self, File, Metadata};
 use std::io::Read;
@@ -108,14 +111,14 @@ impl Collector<'_> {
             if metadata.is_dir() {
                 self.directory(&entry.path())?;
             } else if metadata.is_file() {
-                if self.files.len() == MAX_FILES {
+                if self.files.len() == MAX_LOCAL_FILES {
                     return Err(Error::Validation(
-                        "An artifact may contain at most 256 files.".into(),
+                        "An artifact may contain at most 4080 files.".into(),
                     ));
                 }
                 let content_type = mime::for_path(&relative)?.to_owned();
                 let file = open_beneath(self.anchor, self.root, &relative)?;
-                let bytes = read_limited(file, MAX_BYTES - self.bytes)?;
+                let bytes = read_limited(file, MAX_LOCAL_BYTES - self.bytes)?;
                 self.bytes += bytes.len();
                 self.files.push(FileBytes {
                     path: relative,

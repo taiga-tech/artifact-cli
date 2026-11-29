@@ -207,3 +207,60 @@ async fn upload_without_own_files_is_refused_offline() {
         .unwrap_err();
     assert!(error.to_string().contains("own files"));
 }
+
+#[tokio::test]
+async fn deleting_a_type_file_locally_keeps_the_state_consistent() {
+    let server = MockServer::start().await;
+    let directory = typed_source();
+    fs::remove_file(directory.path().join("artifact-type/app.js")).unwrap();
+    mount_detail(&server).await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"slug":ID,"version":"v2"})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = publish::push(&context(&server), push_options(&directory, false))
+        .await
+        .unwrap();
+    assert_eq!(result["local_state_saved"], true);
+    let state = Project::required(directory.path())
+        .unwrap()
+        .state()
+        .unwrap()
+        .unwrap();
+    assert_eq!(state.base_version, "v2");
+    assert_eq!(state.type_files, BTreeSet::from(["index.html".to_owned()]));
+}
+
+#[tokio::test]
+async fn type_files_do_not_count_toward_the_upload_file_limit() {
+    let offline = Context {
+        config_dir: None,
+        test_base: None,
+    };
+    // 300 type files plus one own file: the upload carries only the own file.
+    let directory = typed_source();
+    let mut types = type_paths();
+    for n in 0..300 {
+        let path = format!("artifact-type/i18n/{n}.js");
+        fs::create_dir_all(directory.path().join("artifact-type/i18n")).unwrap();
+        fs::write(directory.path().join(&path), "x").unwrap();
+        types.insert(path);
+    }
+    let project = Project::required(directory.path()).unwrap();
+    let hashes = collect(directory.path()).unwrap().sha256;
+    project
+        .save_state(&State::new(&project.config, "v1".into(), hashes).with_type_files(types))
+        .unwrap();
+    let result = publish::push(&offline, push_options(&directory, true))
+        .await
+        .unwrap();
+    assert_eq!(result["files"], 1);
+    assert_eq!(result["type_files_excluded"], 302);
+    // The same files as an ordinary artifact exceed the per-upload limit.
+    fs::remove_file(directory.path().join(".artifact-state.json")).unwrap();
+    let error = publish::push(&offline, push_options(&directory, true))
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("at most 256 files"));
+}

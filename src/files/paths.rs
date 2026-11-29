@@ -1,4 +1,4 @@
-use super::MAX_FILES;
+use super::MAX_LOCAL_FILES;
 use crate::error::{Error, Result};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -77,7 +77,7 @@ pub fn validate_set<'a>(paths: impl IntoIterator<Item = &'a str>) -> Result<()> 
                 "Asset paths contain duplicates or case-insensitive collisions.".into(),
             ));
         }
-        if files.len() > MAX_FILES {
+        if files.len() > MAX_LOCAL_FILES {
             return Err(Error::Validation(
                 "An artifact may contain at most 256 files.".into(),
             ));
