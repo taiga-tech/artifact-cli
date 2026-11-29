@@ -1,4 +1,6 @@
-use artifact_cli::files::{bundle_from_files, collect, FileBytes, MAX_BYTES, MAX_FILES};
+use artifact_cli::files::{
+    bundle_from_files, collect, FileBytes, MAX_LOCAL_BYTES, MAX_LOCAL_FILES,
+};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::fs;
 use tempfile::tempdir;
@@ -115,19 +117,12 @@ fn bom_is_preserved_and_json_suffix_is_text() {
     );
 }
 
+/// Local copies (which may include a typed artifact's type files) are bounded
+/// by the service's per-artifact caps; uploads are bounded separately.
 #[test]
-fn total_raw_bytes_and_file_count_are_bounded() {
-    let mut files = vec![
-        html(),
-        FileBytes {
-            path: "large.png".into(),
-            content_type: "image/png".into(),
-            bytes: vec![0; MAX_BYTES],
-        },
-    ];
-    assert!(bundle_from_files(&files).is_err());
-    files.truncate(1);
-    for number in 1..MAX_FILES {
+fn local_file_count_is_bounded() {
+    let mut files = vec![html()];
+    for number in 1..MAX_LOCAL_FILES {
         files.push(FileBytes {
             path: format!("{number}.txt"),
             content_type: "text/plain".into(),
@@ -148,7 +143,7 @@ fn sparse_oversized_input_is_rejected_without_reading_it() {
     let dir = tempdir().unwrap();
     fs::write(dir.path().join("index.html"), html().bytes).unwrap();
     let file = fs::File::create(dir.path().join("large.png")).unwrap();
-    file.set_len(MAX_BYTES as u64 + 1).unwrap();
+    file.set_len(MAX_LOCAL_BYTES as u64 + 1).unwrap();
     assert!(collect(dir.path()).is_err());
 }
 

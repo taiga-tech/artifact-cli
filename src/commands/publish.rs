@@ -3,7 +3,7 @@ use super::Context;
 use crate::api::{artifact_id, validate_version};
 use crate::config::{Project, State};
 use crate::error::{Error, Result};
-use crate::files::{collect, Bundle, MAX_BYTES};
+use crate::files::{collect, Bundle, MAX_BYTES, MAX_FILES};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -177,8 +177,13 @@ pub(super) async fn push_checked(
     result["type_files_excluded"] = json!(excluded);
     result["base_version"] = json!(base);
     if let Some(project) = &project {
+        // Record only type files present locally; the state keeps a checksum for each.
+        let type_files = type_files
+            .into_keys()
+            .filter(|path| bundle.sha256.contains_key(path))
+            .collect();
         let state = State::new(&project.config, deployed.version, bundle.sha256)
-            .with_type_files(type_files.into_keys().collect());
+            .with_type_files(type_files);
         record_saved(&mut result, project.save_state(&state));
     } else {
         result["local_state_saved"] = json!(false);
@@ -199,6 +204,11 @@ pub(super) fn payload(
     validate_label(favicon, "favicon", 64)?;
     if let Some(label) = label {
         validate_label(label, "label", 256)?;
+    }
+    if bundle.manifest.len() > MAX_FILES {
+        return Err(Error::Validation(
+            "One upload may contain at most 256 files".into(),
+        ));
     }
     let mut body =
         json!({"title":title,"favicon":favicon,"manifest":bundle.manifest,"mode":"replace"});

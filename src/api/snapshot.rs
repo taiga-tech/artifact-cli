@@ -7,8 +7,8 @@ use sha2::{Digest, Sha256};
 
 use super::{
     models::FileEntry, read_limited, ApiClient, ArtifactMetadata, RemoteAsset, Snapshot, MAX_BYTES,
-    MAX_FILES,
 };
+use crate::files::{MAX_LOCAL_BYTES, MAX_LOCAL_FILES};
 
 impl ApiClient {
     pub async fn snapshot(&self, id: &str, version: Option<&str>) -> Result<Snapshot> {
@@ -23,9 +23,9 @@ impl ApiClient {
         for entry in entries {
             if entry
                 .size
-                .is_some_and(|size| size > MAX_BYTES.saturating_sub(total) as u64)
+                .is_some_and(|size| size > MAX_LOCAL_BYTES.saturating_sub(total) as u64)
             {
-                return Err(Error::Protocol("Artifact files exceed 16 MiB".into()));
+                return Err(Error::Protocol("Artifact files exceed 256 MiB".into()));
             }
             let response = self
                 .asset_response(
@@ -40,7 +40,7 @@ impl ApiClient {
                     status: response.status().as_u16(),
                 });
             }
-            let bytes = read_limited(response, MAX_BYTES.saturating_sub(total)).await?;
+            let bytes = read_limited(response, MAX_LOCAL_BYTES.saturating_sub(total)).await?;
             if entry.size.is_some_and(|size| size != bytes.len() as u64) {
                 return Err(Error::Protocol(
                     "Downloaded file size does not match its manifest".into(),
@@ -102,8 +102,8 @@ impl ApiClient {
             .get("files")
             .and_then(Value::as_object)
             .ok_or_else(|| Error::Protocol("Version manifest contains no file list".into()))?;
-        if files.len() > MAX_FILES {
-            return Err(Error::Protocol("Artifact exceeds 256 files".into()));
+        if files.len() > MAX_LOCAL_FILES {
+            return Err(Error::Protocol("Artifact exceeds 4080 files".into()));
         }
         files
             .iter()
@@ -122,11 +122,11 @@ impl ApiClient {
 
 fn validate_entries(entries: &[FileEntry], count: Option<usize>) -> Result<()> {
     if entries.is_empty()
-        || entries.len() > MAX_FILES
+        || entries.len() > MAX_LOCAL_FILES
         || count.is_some_and(|count| count != entries.len())
     {
         return Err(Error::Protocol(
-            "Artifact manifest must contain all files (1–256)".into(),
+            "Artifact manifest must contain all files (1–4080)".into(),
         ));
     }
     files::validate_set(entries.iter().map(|entry| entry.path.as_str()))?;

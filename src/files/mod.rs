@@ -15,8 +15,14 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
+/// Upload limits: one request carries at most this many files and bytes.
 pub const MAX_FILES: usize = 256;
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
+/// Local copy limits, matching the service's per-artifact caps. A typed
+/// artifact's local copy includes type files that are never uploaded, so
+/// pulls and collection are bounded here and uploads by the limits above.
+pub const MAX_LOCAL_FILES: usize = 4080;
+pub const MAX_LOCAL_BYTES: usize = 256 * 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct UploadFile {
@@ -66,9 +72,9 @@ pub fn bundle_from_files(files: &[FileBytes]) -> Result<Bundle> {
         bundle.raw_bytes = bundle
             .raw_bytes
             .checked_add(file.bytes.len())
-            .ok_or_else(|| Error::Validation("Asset size exceeds 16 MiB.".into()))?;
-        if bundle.raw_bytes > MAX_BYTES {
-            return Err(Error::Validation("Asset size exceeds 16 MiB.".into()));
+            .ok_or_else(|| Error::Validation("Asset size exceeds 256 MiB.".into()))?;
+        if bundle.raw_bytes > MAX_LOCAL_BYTES {
+            return Err(Error::Validation("Asset size exceeds 256 MiB.".into()));
         }
         let text = mime::is_text(&file.content_type)?;
         let content = if text {

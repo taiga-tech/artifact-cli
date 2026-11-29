@@ -30,7 +30,6 @@ use url::Url;
 use uuid::Uuid;
 
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
-pub const MAX_FILES: usize = 256;
 
 pub struct ApiClient {
     control: Client,

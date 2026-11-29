@@ -1,4 +1,4 @@
-use super::{validate_set, FileBytes, MAX_BYTES};
+use super::{validate_set, FileBytes, MAX_LOCAL_BYTES};
 use crate::error::{Error, Result};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -20,9 +20,9 @@ pub fn write_snapshot_with(
     let total = files
         .iter()
         .try_fold(0usize, |sum, file| sum.checked_add(file.bytes.len()))
-        .ok_or_else(|| Error::Validation("Snapshot size exceeds 16 MiB.".into()))?;
-    if total > MAX_BYTES {
-        return Err(Error::Validation("Snapshot size exceeds 16 MiB.".into()));
+        .ok_or_else(|| Error::Validation("Snapshot size exceeds 256 MiB.".into()))?;
+    if total > MAX_LOCAL_BYTES {
+        return Err(Error::Validation("Snapshot size exceeds 256 MiB.".into()));
     }
     let destination = resolve_destination(destination)?;
     ensure_absent(&destination)?;
