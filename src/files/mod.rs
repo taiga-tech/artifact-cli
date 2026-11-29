@@ -39,6 +39,21 @@ pub struct FileBytes {
     pub bytes: Vec<u8>,
 }
 
+/// Original byte length of an encoded upload entry.
+pub fn decoded_len(file: &UploadFile) -> usize {
+    if mime::is_text(&file.content_type).unwrap_or(true) {
+        file.content.len()
+    } else {
+        let padding = file
+            .content
+            .bytes()
+            .rev()
+            .take_while(|b| *b == b'=')
+            .count();
+        file.content.len() / 4 * 3 - padding
+    }
+}
+
 /// Validate and encode original bytes using the Frame manifest format.
 pub fn bundle_from_files(files: &[FileBytes]) -> Result<Bundle> {
     validate_set(files.iter().map(|file| file.path.as_str()))?;

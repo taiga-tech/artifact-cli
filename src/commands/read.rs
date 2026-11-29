@@ -55,7 +55,11 @@ pub(super) async fn pull(
         source: ".".into(),
         title: snapshot.metadata.title.clone(),
     };
-    let state = State::new(&config, snapshot.metadata.version.clone(), hashes);
+    let type_files: std::collections::BTreeSet<_> =
+        snapshot.metadata.type_files().into_keys().collect();
+    let type_file_count = type_files.len();
+    let state =
+        State::new(&config, snapshot.metadata.version.clone(), hashes).with_type_files(type_files);
     write_snapshot_with(destination, &snapshot.assets, |stage| {
         let project = Project {
             root: stage.to_path_buf(),
@@ -67,6 +71,7 @@ pub(super) async fn pull(
     Ok(
         json!({"artifact_id":id,"artifact_url":crate::api::artifact_url(&id),
         "version":snapshot.metadata.version,"files":snapshot.assets.len(),"bytes":snapshot.bytes,
+        "type_files":type_file_count,
         "directory":std::fs::canonicalize(destination)?,"message":"Original files and synchronization metadata saved."}),
     )
 }

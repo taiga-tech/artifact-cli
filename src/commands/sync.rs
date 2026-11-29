@@ -1,4 +1,4 @@
-use super::{local, publish, target, Context};
+use super::{local, publish, target, typed, Context};
 use crate::api::validate_version;
 use crate::config::{compare_hashes, Project};
 use crate::error::{Error, Result};
@@ -58,7 +58,18 @@ pub(super) async fn rollback(
         ));
     }
     let snapshot = client.snapshot(&id, Some(version)).await?;
-    let bundle = bundle_from_files(&snapshot.assets)?;
+    let restored = bundle_from_files(&snapshot.assets)?;
+    // The write lands on the live artifact, so its type files are the ones the
+    // service refuses. Historical details may omit the per-file `src` marker.
+    let type_files = client
+        .detail(&id, None)
+        .await?
+        .type_files()
+        .into_keys()
+        .chain(snapshot.metadata.type_files().into_keys())
+        .map(|path| (path, None))
+        .collect();
+    let (bundle, excluded) = typed::exclude_type_files(&restored, &type_files)?;
     let body = publish::payload(
         &bundle,
         snapshot.metadata.title.as_deref().unwrap_or("Artifact"),
@@ -69,6 +80,7 @@ pub(super) async fn rollback(
     )?;
     if dry_run {
         let mut result = publish::preview(&bundle, &body, "rollback")?;
+        result["type_files_excluded"] = json!(excluded);
         result["restored_from"] = json!(version);
         result["remote_read"] = json!(true);
         return Ok(result);
@@ -77,6 +89,7 @@ pub(super) async fn rollback(
     let mut result = serde_json::to_value(&deployed)
         .map_err(|_| Error::Protocol("Cannot encode deployment result".into()))?;
     result["restored_from"] = json!(version);
+    result["type_files_excluded"] = json!(excluded);
     result["base_version"] = json!(live);
     result["local_files_updated"] = json!(false);
     result["message"] = json!("The historical files were deployed as a new version. Pull into a new directory to obtain the restored baseline before further edits.");
