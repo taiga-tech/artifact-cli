@@ -28,6 +28,8 @@ CLIは通信先を `https://api.anthropic.com` に固定します。CLIはHTTPS�
 | `GET` | `/api/frame/versions/{UUID}` | バージョン一覧 |
 | `GET` / `PATCH` | `/api/frame/perm/{UUID}` | 閲覧権限の取得・変更 |
 | `DELETE` | `/api/frame/{UUID}` | 削除 |
+| `GET` | `/api/frame/types?q=TEXT` | 型の一覧 |
+| `POST` | `/api/frame/types/{型UUID}/create?idempotency_key=UUID` | 型からの新規作成 |
 
 CLIは一覧の全項目を表示し、`source_surface` で絞り込みません。2026-11-30の確認では、`https://claude.ai/artifact/<UUID>` はClaude Codeとチャットの両方で作成したArtifactをブラウザで開けました。CLIはこの形式を全てのArtifact URLの出力に使います。2026-11-30の実アカウント確認では、このAPIはページ送り用のカーソルを返さず、`offset` などのパラメータを無視し、`limit` 以下の全件を返しました。IDはUUIDとして検証します。バージョン文字列はASCIIの英数字・ハイフン・アンダースコアの1〜128文字に制限します。
 
@@ -89,3 +91,12 @@ macOSのカスタムディレクトリ用Keychain項目名は、このCLIでは�
 テストはローカルHTTPサーバーと仮の認証情報を使用します。テストの対象は、リクエスト形式、認証情報の秘匿、リダイレクト拒否、ファイルの完全性、パスの逸脱防止、競合時の停止、ローカル処理の再現性です。
 
 これらのテストは、現在のAnthropicサーバーが同じ形式を受け付けることを証明するものではありません。利用者は自身の環境で `artifact doctor --online` と読み取り操作を確認できます。
+
+## 型からの作成
+
+型の一覧と型からの作成は、参照元OSSに含まれていません。2026-11-30に、Claude Code 2.1.332の実行ファイルに含まれるエンドポイントとリクエストの形を確認し、実アカウントで動作を確認しました。公開仕様ではないため、変更される可能性があります。
+
+- `GET /api/frame/types` は `types` 配列を返します。各項目は型のUUID（`slug`）、`title`、`description` などを持ちます。CLIはこの3項目だけを出力します。
+- `POST /api/frame/types/{型UUID}/create?idempotency_key=UUID` に `{"target_type_version": null, "title": "..."}` を送ると、型のファイルだけを持つArtifactが作成されます。応答は新しいArtifactの `slug`、`version`、`type`、`read` などを含みます。確認時、作成直後の `read` は `owner` でした。
+- 同じ `idempotency_key` で再送すると、サービスは新しいArtifactを作らず、最初に作成したArtifactを `replayed: true` 付きで返しました。CLIは作成のたびにUUID v4の新しいキーを生成し、自動再送は行いません。
+- `/api/frame/deploy/direct` は `type` などの型指定を受け付けません（`unknown field`）。

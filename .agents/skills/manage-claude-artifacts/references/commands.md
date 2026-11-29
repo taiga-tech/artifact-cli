@@ -4,6 +4,8 @@
 
 Use `artifact --json create ./dist --title "Title" --dry-run`, then the same command without `--dry-run` when creation is authorized. A single HTML file is also supported. The CLI requires prebuilt static output; it does not install dependencies or build source projects. Use pnpm for a requested JavaScript build.
 
+To create a typed artifact (slides, documents, design systems, sheets, whiteboards), run `artifact --json types` to choose a type, then `artifact --json create --type <type_id-or-name> --title "Title" --output <new-directory>`. The CLI creates it, enforces owner-only access and pulls it into the new directory. Follow the pulled `SKILL.md` to add the artifact's own files (such as under `project/`), then `push`. If `remote_created` is true but `ok` is false, do not create again; continue with the returned `artifact_id`.
+
 The CLI writes `.artifact.toml` and `.artifact-state.json` beside a source HTML file or within a source directory. The files contain the target, relative source path, baseline version, and hashes, plus the type-owned paths of a typed artifact; no credentials.
 
 Creation and owner-only permission enforcement are separate requests. Creation is not guaranteed to be private from the first instant. If the user requires atomic confidentiality, explain the limitation before publishing sensitive material rather than claiming a guarantee.

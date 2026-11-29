@@ -23,8 +23,10 @@
 | `share` | 読み取り | なし | なし |
 | `share --mode MODE --yes` | あり | なし | 閲覧権限の変更 |
 | `init` | なし | 設定 | なし |
+| `types` | 読み取り | なし | なし |
 | `create --dry-run` | なし | なし | なし |
 | `create` | あり | 設定・同期状態 | 新規作成・閲覧権限の設定 |
+| `create --type TYPE --output DIR` | あり | 取得ファイル・設定・同期状態 | 型からの新規作成・閲覧権限の設定 |
 | `pull` | 読み取り | 取得ファイル・設定・同期状態 | なし |
 | `push --dry-run` | なし | なし | なし |
 | `push` | あり | 同期状態 | ファイル一式の置換 |
@@ -82,6 +84,27 @@ CLIは作成後に `.artifact.toml` と `.artifact-state.json` を保存しま�
 作成後の権限変更やローカル保存に失敗した場合でも、リモートの作成は完了している場合があります。呼び出し側は `artifact_id`、`remote_created`、`sharing_verified`、`local_state_saved` を確認します。利用者は同じ作成を繰り返す前に、返されたIDの状態を確認します。
 
 配信先への書き込み後にローカル保存が失敗した場合、CLIは `ok: false`、`remote_written: true`、`local_state_saved: false` と終了コード1を返します。CLIは完了した配信先の書き込みを取り消しません。この扱いは `push` にも適用します。
+
+## 型からの新規作成
+
+スライド、ドキュメント、Design Systemなどの型付きArtifactは、型を指定して作成します。
+
+```bash
+artifact types
+artifact types --query slides
+artifact create --type Slides --title "Q4 review" --output ./q4-deck
+artifact create --type "$TYPE_ID" --output ./design-system --dry-run
+```
+
+- `types`: CLIは作成できる型の `type_id`、`title`、`description` を表示します。`--query` は名前や説明で絞り込みます。IDとして不正な項目は表示せず、件数を `skipped_entries` に返します。
+- `--type`: 利用者は `type_id`、または `types` が表示する名前（大文字・小文字を区別しない完全一致）を指定します。`PATH` と `--label` とは同時に指定できません。
+- `--output`: 必須です。CLIは作成したArtifactをこの新しいディレクトリへ `pull` します。CLIは通信前に、このディレクトリが存在しないことと親ディレクトリが存在することを確認します。
+- `--title`: 省略時、CLIは `--output` のディレクトリ名を使います。
+- `--dry-run`: CLIは通信もローカル書き込みも行いません。型を名前で指定した場合、名前の解決は実行時に行うため、`type_resolved: false` を返します。
+
+CLIは作成リクエストに毎回新しい冪等キーを付けます。CLIは作成後に閲覧権限を所有者のみに設定・確認し、続けて `--output` へ取得します。作成直後のArtifactは型のファイルだけを持ちます。利用者は型の `SKILL.md` に従ってArtifact自身のファイル（例: `project/` 以下）を追加し、`push` で反映します（[型付きArtifact](#型付きartifact)）。CLIはファイルの中身が型の形式に合っているかを検証しません。
+
+作成後の権限確認や取得に失敗した場合、CLIは `ok: false`、`remote_created: true` と作成済みの `artifact_id` を返します。利用者は作成を繰り返さず、そのIDで `share` や `pull` を実行します。
 
 ## ファイルの取得
 

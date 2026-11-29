@@ -1,7 +1,10 @@
+mod create_type;
 mod local;
 mod publish;
 mod read;
 mod sync;
+#[cfg(test)]
+mod tests_create_type;
 #[cfg(test)]
 mod tests_remote;
 #[cfg(test)]
@@ -55,11 +58,20 @@ pub async fn run(cli: Cli) -> Result<Value> {
             source,
             title,
         } => local::init(&target, &source, title),
+        Command::Types { query } => context.client()?.types(query.as_deref()).await,
+        Command::Create {
+            artifact_type: Some(type_input),
+            output: Some(output),
+            title,
+            dry_run,
+            ..
+        } => create_type::create(&context, &type_input, title, &output, dry_run).await,
         Command::Create {
             source,
             title,
             label,
             dry_run,
+            ..
         } => publish::create(&context, &source, title, label, dry_run).await,
         Command::Pull {
             target,

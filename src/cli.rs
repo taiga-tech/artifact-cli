@@ -43,14 +43,31 @@ pub enum Command {
         #[arg(long)]
         title: Option<String>,
     },
-    /// Create a new artifact from HTML or a prebuilt static directory.
+    /// List the artifact types available to `create --type`.
+    Types {
+        /// Filter types by text in their title or description.
+        #[arg(long)]
+        query: Option<String>,
+    },
+    /// Create a new artifact from HTML or a prebuilt static directory, or from a type.
     Create {
         #[arg(default_value = ".")]
         source: PathBuf,
         #[arg(long)]
         title: Option<String>,
-        #[arg(long)]
+        #[arg(long, conflicts_with = "artifact_type")]
         label: Option<String>,
+        /// Create from an artifact type (type_id or exact name from `artifact types`).
+        #[arg(
+            long = "type",
+            value_name = "TYPE",
+            requires = "output",
+            conflicts_with = "source"
+        )]
+        artifact_type: Option<String>,
+        /// New directory to pull the created typed artifact into.
+        #[arg(long, requires = "artifact_type")]
+        output: Option<PathBuf>,
         /// Validate files without credentials, network access or local writes.
         #[arg(long)]
         dry_run: bool,
