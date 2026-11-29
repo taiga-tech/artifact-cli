@@ -23,6 +23,8 @@ pub enum Error {
         "The remote artifact changed. Pull it to a new directory, compare changes, and retry."
     )]
     Conflict,
+    #[error("This artifact contains content written outside your organization. The service serves it only to Claude Code, which isolates that content, so this CLI cannot read it. Open it in the browser or in Claude Code.")]
+    OutsideContent,
 }
 
 impl Error {
@@ -39,6 +41,7 @@ impl Error {
             Self::Http { status: 404 } => "not_found",
             Self::Http { .. } => "remote_error",
             Self::Conflict => "version_conflict",
+            Self::OutsideContent => "outside_content_restricted",
         }
     }
 

@@ -24,12 +24,17 @@ impl ApiClient {
             .and_then(Value::as_array)
             .ok_or_else(|| Error::Protocol("API returned an invalid artifact list".into()))?;
         let mut artifacts = Vec::new();
+        let mut skipped = 0;
         for frame in frames {
-            let id = frame
+            // One malformed entry must not hide every other artifact.
+            let Some(id) = frame
                 .get("slug")
                 .and_then(Value::as_str)
-                .ok_or_else(|| Error::Protocol("Artifact list entry has no ID".into()))?;
-            let id = artifact_id(id)?;
+                .and_then(|slug| artifact_id(slug).ok())
+            else {
+                skipped += 1;
+                continue;
+            };
             let mut safe = json!({"artifact_id":id,"artifact_url":artifact_url(&id)});
             for key in ["title", "label", "owner_email", "source_surface"] {
                 if let Some(value) = frame.get(key).and_then(Value::as_str) {
@@ -52,7 +57,9 @@ impl ApiClient {
             }
             artifacts.push(safe);
         }
-        Ok(json!({"gallery_url":"https://claude.ai/code/artifacts","artifacts":artifacts}))
+        Ok(
+            json!({"gallery_url":"https://claude.ai/code/artifacts","artifacts":artifacts,"skipped_entries":skipped}),
+        )
     }
 
     pub async fn detail(&self, id: &str, version: Option<&str>) -> Result<ArtifactMetadata> {

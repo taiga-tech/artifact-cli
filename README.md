@@ -4,7 +4,7 @@
 
 CLIは既存のアクセストークンを読み取り、Artifact用のHTTP APIへ直接通信します。CLIはログイン処理、トークン更新、MCPサーバーを実装していません。
 
-対象は作成元（Claude Code、チャット、Cowork、Designなど）を問わず、アカウントから見える全てのArtifactです。CLIは `https://claude.ai/artifact/<UUID>` 形式のURLを出力し、入力としてはUUID、`https://claude.ai/artifact/<UUID>`、`https://claude.ai/code/artifact/<UUID>` を受け付けます。
+対象は作成元（Claude Code、チャット、Cowork、Designなど）を問わず、アカウントから見える全てのArtifactです。CLIは `https://claude.ai/artifact/<UUID>` 形式のURLを出力し、入力としてはUUID、ブラウザのアドレスバーに表示される短いID（例: `https://claude.ai/artifact/5M7UeXXcx16TP3vzVFNDzd`）、`https://claude.ai/artifact/<UUID>`、`https://claude.ai/code/artifact/<UUID>` を受け付けます。組織外で書かれた内容を含む共有Artifactは、サービスがClaude Code以外へ内容を返さないため、CLIでは読み取れません（`outside_content_restricted`）。
 
 ## 実装範囲と確認状況
 
