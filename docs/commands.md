@@ -51,7 +51,9 @@ artifact info "$ARTIFACT_ID"
 artifact history "$ARTIFACT_ID"
 ```
 
-`list` は作成元のサーフェス（`code`、`chat`、`cowork`、`design` など）で絞り込まず、共有されたArtifactも含めて表示します。各項目の `source_surface` と `relation` で区別できます。`artifact_url` は作成元を問わず `https://claude.ai/artifact/<UUID>` です。`gallery_url` はClaude CodeのArtifactギャラリーを指します。`list --limit` の範囲は1〜1000、既定値は1000です。APIはページ送り用のカーソルを返さず、`limit` 以下の全件を1回で返します。
+`list` は作成元のサーフェス（`code`、`chat`、`cowork`、`design` など）で絞り込まず、共有されたArtifactも含めて表示します。各項目の `source_surface` と `relation` で区別できます。`artifact_url` は作成元を問わず `https://claude.ai/artifact/<UUID>` です。`gallery_url` はClaude CodeのArtifactギャラリーを指します。CLIはIDとして不正な項目を表示せず、その件数を `skipped_entries` に返します。`list --limit` の範囲は1〜1000、既定値は1000です。APIはページ送り用のカーソルを返さず、`limit` 以下の全件を1回で返します。
+
+組織外で書かれた内容を含む共有Artifactでは、サービスが内容をClaude Codeにだけ返します。CLIはこの拒否を `outside_content_restricted` として返します。CLIはClaude Codeを名乗ってこの制限を回避しません。利用者はブラウザかClaude Codeで開きます。
 
 `info` と `history` はIDまたはURLを省略できます。その場合、CLIは現在のディレクトリから親方向に `.artifact.toml` を探します。探索はGitリポジトリの境界で停止します。
 
@@ -61,7 +63,7 @@ artifact history "$ARTIFACT_ID"
 artifact init "$ARTIFACT_ID" --source ./dist --title "Dashboard"
 ```
 
-- `ID`: 利用者は既存ArtifactのIDまたはURLを指定します。
+- `ID`: 利用者は既存ArtifactのIDまたはURLを指定します。IDはUUIDのほか、ブラウザのURLに表示される短いID（UUIDをBase58で表したもの）も使えます。
 - `--source`: 利用者は現在のディレクトリ内のHTMLファイルまたは静的ディレクトリを指定します。既定値は `.` です。
 - `--title`: 利用者はローカル設定に保存するタイトルを指定できます。更新時、CLIは配信先に既存のタイトルがあればそちらを優先します。
 

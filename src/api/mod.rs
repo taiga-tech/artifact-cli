@@ -4,6 +4,7 @@ mod control;
 mod limits;
 mod models;
 mod sharing;
+mod short_id;
 mod snapshot;
 #[cfg(test)]
 mod tests_sharing;
@@ -102,6 +103,17 @@ impl ApiClient {
                 ))
             }
             409 | 412 => return Err(Error::Conflict),
+            403 => {
+                // Read only the machine-readable reason; never surface the body.
+                let body = read_limited(response, 64 * 1024).await.unwrap_or_default();
+                let reason = serde_json::from_slice::<Value>(&body)
+                    .ok()
+                    .and_then(|v| v.get("reason").and_then(Value::as_str).map(str::to_owned));
+                if reason.as_deref() == Some("client_update_required") {
+                    return Err(Error::OutsideContent);
+                }
+                return Err(Error::Http { status });
+            }
             200..=299 => {}
             _ => return Err(Error::Http { status }),
         }
@@ -182,7 +194,7 @@ pub fn artifact_id(input: &str) -> Result<String> {
             || url.fragment().is_some()
         {
             return Err(Error::Validation(
-                "Expected an artifact UUID or https://claude.ai/[code/]artifact/<UUID>".into(),
+                "Expected an artifact ID or https://claude.ai/[code/]artifact/<ID>".into(),
             ));
         }
         let path = url.path().trim_end_matches('/');
@@ -193,6 +205,8 @@ pub fn artifact_id(input: &str) -> Result<String> {
     } else {
         input.to_owned()
     };
+    // Browser links use the short (Base58) form of the same UUID.
+    let value = short_id::decode(&value).unwrap_or(value);
     if value.len() != 36
         || ![8, 13, 18, 23]
             .iter()

@@ -21,6 +21,15 @@ fn ids_reject_foreign_origins_and_versions_reject_paths() {
         ID
     );
     assert!(artifact_id(&format!("https://claude.ai/other/{ID}")).is_err());
+    assert_eq!(
+        artifact_id("https://claude.ai/artifact/5M7UeXXcx16TP3vzVFNDzd").unwrap(),
+        "23336be2-ea67-47fa-abc1-ead8c645a326"
+    );
+    assert_eq!(
+        artifact_id("5M7UeXXcx16TP3vzVFNDzd").unwrap(),
+        "23336be2-ea67-47fa-abc1-ead8c645a326"
+    );
+    assert!(artifact_id("https://claude.ai/artifact/not-an-id").is_err());
     assert!(artifact_id("../../credentials").is_err());
     assert!(validate_version("../other").is_err());
     assert!(validate_version("v1?secret").is_err());
@@ -35,11 +44,13 @@ async fn list_returns_every_surface_and_shared_artifacts() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"frames":[
             {"slug":CHAT,"source_surface":"chat","rel":"mine","title":"Chat"},
             {"slug":ID,"source_surface":"code","rel":"mine","title":"Code"},
-            {"slug":SHARED,"rel":"shared","title":"Shared","thumbImgURL":"https://secret.test/?token=private"}
+            {"slug":SHARED,"rel":"shared","title":"Shared","thumbImgURL":"https://secret.test/?token=private"},
+            {"slug":"../../escape","source_surface":"chat","title":"Bad"}
         ]}))).expect(1).mount(&server).await;
     let list = ApiClient::mock(&server.uri()).list(3).await.unwrap();
     let artifacts = list["artifacts"].as_array().unwrap();
     assert_eq!(artifacts.len(), 3);
+    assert_eq!(list["skipped_entries"], 1);
     assert_eq!(
         artifacts[0]["artifact_url"],
         format!("https://claude.ai/artifact/{CHAT}")
@@ -196,4 +207,39 @@ async fn create_privacy_is_conditionally_updated_and_verified() {
         .await
         .unwrap();
     assert!(changed.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn outside_content_refusal_is_explained_without_echoing_the_body() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/{ID}")))
+        .respond_with(ResponseTemplate::new(403).set_body_json(json!({
+            "error":"server text with Bearer dummy-credential","reason":"client_update_required"
+        })))
+        .mount(&server)
+        .await;
+    let error = ApiClient::mock(&server.uri())
+        .detail(ID, None)
+        .await
+        .err()
+        .unwrap();
+    assert!(matches!(error, Error::OutsideContent));
+    assert_eq!(error.code(), "outside_content_restricted");
+    assert!(!error.to_string().contains("dummy-credential"));
+}
+
+#[tokio::test]
+async fn other_forbidden_responses_stay_permission_denied() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(403).set_body_string("not json"))
+        .mount(&server)
+        .await;
+    let error = ApiClient::mock(&server.uri())
+        .detail(ID, None)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(error.code(), "permission_denied");
 }

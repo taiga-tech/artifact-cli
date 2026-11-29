@@ -23,7 +23,7 @@ Use the standalone `artifact` executable built from the user's Rust `artifact-cl
 
 ## Edit an existing artifact
 
-1. Resolve the exact requested UUID, `https://claude.ai/artifact/<UUID>` URL, or `https://claude.ai/code/artifact/<UUID>` URL. `list` includes every surface and shared artifacts; check `source_surface` and `relation`. For an ambiguous selection, read `artifact --json list` and resolve the target from the user's request.
+1. Resolve the exact requested UUID, browser URL (`https://claude.ai/artifact/<short-id>`, accepted as is), `https://claude.ai/artifact/<UUID>` URL, or `https://claude.ai/code/artifact/<UUID>` URL. `outside_content_restricted` means a shared artifact the service serves only to Claude Code; tell the user to open it there or in the browser instead of retrying. `list` includes every surface and shared artifacts; check `source_surface` and `relation`. For an ambiguous selection, read `artifact --json list` and resolve the target from the user's request.
 2. Read `artifact --json info <target>` when metadata helps confirm the target.
 3. Pull into a new task directory: `artifact --json pull <target> --output <new-directory>`. Existing destinations are never overwritten.
 4. Edit the downloaded static files. Downloaded output may not contain the original React/Astro source project. Preserve unrelated files and avoid inventing missing source files.

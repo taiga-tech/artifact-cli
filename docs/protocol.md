@@ -31,7 +31,7 @@ CLIは通信先を `https://api.anthropic.com` に固定します。CLIはHTTPS�
 | `GET` | `/api/frame/types?q=TEXT` | 型の一覧 |
 | `POST` | `/api/frame/types/{型UUID}/create?idempotency_key=UUID` | 型からの新規作成 |
 
-CLIは一覧の全項目を表示し、`source_surface` で絞り込みません。2026-11-30の確認では、`https://claude.ai/artifact/<UUID>` はClaude Codeとチャットの両方で作成したArtifactをブラウザで開けました。CLIはこの形式を全てのArtifact URLの出力に使います。2026-11-30の実アカウント確認では、このAPIはページ送り用のカーソルを返さず、`offset` などのパラメータを無視し、`limit` 以下の全件を返しました。IDはUUIDとして検証します。バージョン文字列はASCIIの英数字・ハイフン・アンダースコアの1〜128文字に制限します。
+CLIは一覧の全項目を表示し、`source_surface` で絞り込みません。2026-11-30の確認では、`https://claude.ai/artifact/<UUID>` はClaude Codeとチャットの両方で作成したArtifactをブラウザで開けました。CLIはこの形式を全てのArtifact URLの出力に使います。2026-11-30の実アカウント確認では、このAPIはページ送り用のカーソルを返さず、`offset` などのパラメータを無視し、`limit` 以下の全件を返しました。IDはUUIDとして検証します。ブラウザのURLにある22文字前後の短いIDは、UUIDの128ビット値をビットコイン方式のBase58で表したものでした（2026-11-30に2組の短いIDとUUIDで確認）。CLIは短いIDを通信せずにUUIDへ変換します。組織外で書かれた内容を含む共有Artifactの詳細は、`403` と `reason: client_update_required` で拒否されました。CLIは応答本文を表示せず、`reason` だけを読んで `outside_content_restricted` に変換します。バージョン文字列はASCIIの英数字・ハイフン・アンダースコアの1〜128文字に制限します。
 
 ## アップロード
 
