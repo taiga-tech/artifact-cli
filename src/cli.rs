@@ -1,0 +1,135 @@
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "artifact",
+    version,
+    about = "Manage Claude Code Artifacts with existing Claude Code credentials"
+)]
+#[command(
+    after_help = "Credentials stay in Claude Code. This CLI never logs in or refreshes tokens.\nUse artifact <command> --help for command-specific options."
+)]
+pub struct Cli {
+    /// Print compact JSON, including failures (watch emits JSON Lines).
+    #[arg(long, global = true)]
+    pub json: bool,
+    /// Read .credentials.json from this directory (overrides CLAUDE_CONFIG_DIR).
+    #[arg(long, global = true, value_name = "DIRECTORY")]
+    pub claude_config_dir: Option<PathBuf>,
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Inspect local credentials; --online also makes a read-only API request.
+    Doctor {
+        #[arg(long)]
+        online: bool,
+    },
+    /// List Claude Code artifacts (the API returns a bounded result set).
+    List {
+        #[arg(long, default_value_t = 60, value_parser = clap::value_parser!(u32).range(1..=100))]
+        limit: u32,
+    },
+    /// Show artifact metadata without credentials or signed URLs.
+    Info { target: Option<String> },
+    /// Associate a directory with an existing artifact; does not contact the API.
+    Init {
+        target: String,
+        #[arg(long, default_value = ".")]
+        source: PathBuf,
+        #[arg(long)]
+        title: Option<String>,
+    },
+    /// Create a new artifact from HTML or a prebuilt static directory.
+    Create {
+        #[arg(default_value = ".")]
+        source: PathBuf,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        label: Option<String>,
+        /// Validate files without credentials, network access or local writes.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Download a complete artifact version into a new directory.
+    Pull {
+        target: String,
+        #[arg(short, long)]
+        output: PathBuf,
+        #[arg(long)]
+        version: Option<String>,
+    },
+    /// Replace the deployed file set, with a version precondition.
+    Push {
+        #[arg(long)]
+        artifact: Option<String>,
+        #[arg(long)]
+        source: Option<PathBuf>,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        label: Option<String>,
+        /// Require this version instead of the locally saved version.
+        #[arg(long)]
+        base_version: Option<String>,
+        /// Validate files without credentials, network access or local writes.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Show hashes that changed since the last pull/create/push (offline).
+    Status,
+    /// Show local added/modified/deleted paths; --remote checks live files.
+    Diff {
+        #[arg(long)]
+        remote: bool,
+    },
+    /// Show retained versions of an artifact.
+    History { target: Option<String> },
+    /// Inspect sharing, or set owner-only/organization access with --yes.
+    Share {
+        target: Option<String>,
+        #[arg(long, value_parser = ["private", "org"], requires = "yes")]
+        mode: Option<String>,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Restore retained original files as a new version at the same URL.
+    Rollback {
+        target: Option<String>,
+        #[arg(long)]
+        to_version: String,
+        #[arg(long)]
+        base_version: Option<String>,
+        #[arg(long)]
+        label: Option<String>,
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Print or open an artifact URL (no credentials needed).
+    Open {
+        target: Option<String>,
+        /// Print the URL without launching a browser.
+        #[arg(long)]
+        print: bool,
+    },
+    /// Delete an artifact. An explicit ID and --yes are required.
+    Delete {
+        target: String,
+        #[arg(long, required = true)]
+        yes: bool,
+    },
+    /// Watch a synchronized project and publish stable local changes.
+    Watch {
+        #[arg(long, default_value_t = 2000, value_parser = clap::value_parser!(u64).range(200..=60000))]
+        interval_ms: u64,
+        #[arg(long, default_value_t = 750, value_parser = clap::value_parser!(u64).range(200..=10000))]
+        debounce_ms: u64,
+        /// Check and, if changed, publish once, then exit.
+        #[arg(long)]
+        once: bool,
+    },
+}

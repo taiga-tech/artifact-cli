@@ -1,0 +1,32 @@
+[tools]
+rust = "1.100.1"
+
+[tasks.build]
+description = "Build the artifact executable"
+run = "cargo build --locked"
+
+[tasks.test]
+description = "Run tests using dummy credentials and local HTTP fixtures"
+run = "cargo test --locked"
+
+[tasks.check]
+description = "Check formatting, lints and tests"
+run = ["cargo fmt --all -- --check", "cargo clippy --locked --all-targets -- -D warnings", "cargo test --locked"]
+
+[tasks.install]
+description = "Install artifact into the active Cargo bin directory"
+run = "cargo install --path . --locked"
+
+[tasks.release]
+description = "Build the release executable"
+run = "cargo build --release --locked"
+
+[tasks.audit]
+description = "Check Cargo.lock against the RustSec advisory database"
+tools = { "cargo:cargo-audit" = "0.23.0" }
+run = "cargo audit"
+
+[tasks.deny]
+description = "Check dependency advisories, licenses and package sources"
+tools = { "cargo:cargo-deny" = "0.22.2" }
+run = "cargo deny check"

@@ -1,0 +1,151 @@
+mod local;
+mod publish;
+mod read;
+mod sync;
+#[cfg(test)]
+mod tests_remote;
+#[cfg(test)]
+mod tests_remote_failure;
+mod watch;
+
+use crate::api::{artifact_id, ApiClient};
+use crate::auth::Credential;
+use crate::cli::{Cli, Command};
+use crate::config::Project;
+use crate::error::Result;
+use serde_json::Value;
+use std::path::PathBuf;
+
+pub(super) struct Context {
+    config_dir: Option<PathBuf>,
+    #[cfg(test)]
+    test_base: Option<String>,
+}
+
+impl Context {
+    fn client(&self) -> Result<ApiClient> {
+        #[cfg(test)]
+        if let Some(base) = &self.test_base {
+            return Ok(ApiClient::mock(base));
+        }
+        let credential = Credential::load(self.config_dir.as_deref())?;
+        ApiClient::new(credential.authorization_header()?)
+    }
+}
+
+pub async fn run(cli: Cli) -> Result<Value> {
+    let context = Context {
+        config_dir: cli.claude_config_dir,
+        #[cfg(test)]
+        test_base: None,
+    };
+    match cli.command {
+        Command::Doctor { online } => read::doctor(&context, online).await,
+        Command::List { limit } => context.client()?.list(limit).await,
+        Command::Info { target: input } => Ok(context
+            .client()?
+            .detail(&target(input.as_deref())?, None)
+            .await?
+            .to_public_json()),
+        Command::Init {
+            target,
+            source,
+            title,
+        } => local::init(&target, &source, title),
+        Command::Create {
+            source,
+            title,
+            label,
+            dry_run,
+        } => publish::create(&context, &source, title, label, dry_run).await,
+        Command::Pull {
+            target,
+            output,
+            version,
+        } => read::pull(&context, &target, &output, version.as_deref()).await,
+        Command::Push {
+            artifact,
+            source,
+            title,
+            label,
+            base_version,
+            dry_run,
+        } => {
+            publish::push(
+                &context,
+                publish::PushOptions {
+                    artifact,
+                    source,
+                    title,
+                    label,
+                    base_version,
+                    dry_run,
+                },
+            )
+            .await
+        }
+        Command::Status => local::status(),
+        Command::Diff { remote } => sync::diff(&context, remote).await,
+        Command::History { target: input } => {
+            context.client()?.versions(&target(input.as_deref())?).await
+        }
+        Command::Share {
+            target: input,
+            mode,
+            yes: _,
+        } => {
+            let id = target(input.as_deref())?;
+            let client = context.client()?;
+            match mode {
+                Some(mode) => {
+                    client
+                        .set_sharing(&id, if mode == "private" { "owner" } else { "org" })
+                        .await
+                }
+                None => client.sharing(&id).await,
+            }
+        }
+        Command::Rollback {
+            target: input,
+            to_version,
+            base_version,
+            label,
+            dry_run,
+        } => {
+            sync::rollback(
+                &context,
+                input.as_deref(),
+                &to_version,
+                base_version.as_deref(),
+                label,
+                dry_run,
+            )
+            .await
+        }
+        Command::Open {
+            target: input,
+            print,
+        } => local::open(&target(input.as_deref())?, print || cli.json),
+        Command::Delete {
+            target: input,
+            yes: _,
+        } => read::delete(&context, &input).await,
+        Command::Watch {
+            interval_ms,
+            debounce_ms,
+            once,
+        } => watch::watch(&context, interval_ms, debounce_ms, once, cli.json).await,
+    }
+}
+
+pub(super) fn target(input: Option<&str>) -> Result<String> {
+    if let Some(input) = input {
+        artifact_id(input)
+    } else {
+        artifact_id(
+            &Project::required(&std::env::current_dir()?)?
+                .config
+                .artifact,
+        )
+    }
+}
