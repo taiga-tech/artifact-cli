@@ -49,6 +49,23 @@ GitHub Releases向けのアーカイブは、ビルド済みの実行ファイ�
 
 Windows用の実行ファイル名は `artifact.exe` です。シェルの検索対象に配置した場合、利用者は以後の例にある `artifact` コマンドを使用できます。miseによるリリース版の導入とチェックサム確認は [docs/releasing.md](docs/releasing.md) に記載しています。
 
+### エージェント用スキルを導入する
+
+このリポジトリは、Codex・Claude Codeなどのエージェントが `artifact` を安全に操作するためのスキル `manage-claude-artifacts` を `.agents/skills/` に含みます。利用者は [skills CLI](https://github.com/vercel-labs/skills) で導入できます。スキルは `artifact` 実行ファイルを含まないため、上記の手順で別途インストールします。
+
+```bash
+# 現在のプロジェクトへ導入する
+npx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts
+
+# ユーザー全体へ導入する
+npx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts -g
+
+# 導入先のエージェントを指定する
+npx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts -a codex claude-code
+```
+
+更新は `npx skills update`、削除は `npx skills remove manage-claude-artifacts` で行います。ソースコード一式がある場合、`npx skills add <ソースのパス>` でローカルから導入することもできます。
+
 ## 認証
 
 利用者は、従来どおり公式Claude Codeでログインします。
