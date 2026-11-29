@@ -1,0 +1,41 @@
+---
+name: manage-claude-artifacts
+description: "自作のRust製artifact-cliを使い、Claude Code Artifactsの一覧取得、原本取得、編集、作成、更新、履歴確認、復元を行う。利用者がCodexからClaude Code Artifactを編集したい場合や、artifact-cliの操作を依頼した場合に使用する。対象はclaude.ai/code/artifactのURLで、通常のClaudeチャットのArtifact全般には適用しない。"
+---
+
+# Claude Code Artifacts CLI
+
+Use the standalone `artifact` executable built from the user's Rust `artifact-cli` project. Do not substitute the npm package `claude-artifacts`, an MCP server, or a separate OAuth implementation.
+
+## Locate the executable
+
+1. Check `command -v artifact`, `artifact --version`, and `artifact --help`. Verify that the help identifies Claude Code Artifacts; another program may use the same binary name.
+2. If the binary is absent and the user supplied the Rust project, follow that project's `AGENTS.md` and README. Use `mise install`, `mise run check`, and `mise run install`. A built executable can also run as `mise exec -- cargo run --locked -- <arguments>`.
+3. If neither the binary nor its source project is available, state that limit. Do not claim to have edited an artifact or install an unrelated package.
+
+## Use existing authentication
+
+- For an operation that needs authentication, run `artifact --json doctor` to inspect the selected local credential store without printing its contents. Skip credential inspection for local-only commands and create/push dry-runs. Use `doctor --online` when a service read is useful for the requested work.
+- Let the executable read Claude Code's existing access token. Never print the credential file, paste tokens, copy credentials into a project, or ask the user to share credentials.
+- Preserve the user's `CLAUDE_CONFIG_DIR` or explicit `--claude-config-dir` selection. Never silently fall back to another account.
+- When authentication fails, explain that the user needs `claude auth login` in the same environment and configuration. The CLI neither refreshes tokens nor invokes Claude's language model.
+- On macOS, the default Keychain is supported. Custom directories support an existing `.credentials.json` file only; do not export or duplicate Keychain credentials as a workaround.
+
+## Edit an existing artifact
+
+1. Resolve the exact requested UUID or `https://claude.ai/code/artifact/<UUID>` URL. For an ambiguous selection, read `artifact --json list` and resolve the target from the user's request.
+2. Read `artifact --json info <target>` when metadata helps confirm the target.
+3. Pull into a new task directory: `artifact --json pull <target> --output <new-directory>`. Existing destinations are never overwritten.
+4. Edit the downloaded static files. Downloaded output may not contain the original React/Astro source project. Preserve unrelated files and avoid inventing missing source files.
+5. From that project directory, inspect `artifact --json status` and `artifact --json push --dry-run`. These commands do not access credentials or the network.
+6. If the user authorized updating the artifact, run `artifact --json push`. The stored base version prevents overwriting a competing update. Do not ask again for an already authorized update.
+7. Report the artifact URL, returned version, changed files, and verification performed. Use `artifact --json open` to retrieve a URL without launching a browser.
+
+## Handle outcomes precisely
+
+- On `version_conflict`, preserve local edits. Pull the current remote version into another new directory, compare, and reconcile before a further authorized push. Do not silently replace `--base-version` just to suppress a conflict.
+- A deployment can succeed before permission checks or local metadata writes fail. Inspect `remote_created`, `remote_written`, `artifact_id`, `version`, `local_state_saved`, and `sharing_verified`, even when `ok` is false. Never repeat `create` automatically.
+- A timeout, HTTP 408/5xx, or incomplete deployment response can leave an unknown result. Check list/history before any retry; do not report a successful update without evidence.
+- Do not widen sharing, delete artifacts, or start an indefinite watch unless the user's request authorizes that action. For an authorized action, use the explicit `--yes` flag where required.
+
+Read [references/commands.md](references/commands.md) for creation, initialization, rollback, sharing, and output conventions.

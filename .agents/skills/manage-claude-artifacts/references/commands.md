@@ -1,0 +1,61 @@
+# Commands and limits
+
+## New artifacts
+
+Use `artifact --json create ./dist --title "Title" --dry-run`, then the same command without `--dry-run` when creation is authorized. A single HTML file is also supported. The CLI requires prebuilt static output; it does not install dependencies or build source projects. Use pnpm for a requested JavaScript build.
+
+The CLI writes `.artifact.toml` and `.artifact-state.json` beside a source HTML file or within a source directory. The files contain the target, relative source path, baseline version, and hashes; no credentials.
+
+Creation and owner-only permission enforcement are separate requests. Creation is not guaranteed to be private from the first instant. If the user requires atomic confidentiality, explain the limitation before publishing sensitive material rather than claiming a guarantee.
+
+## Existing local project
+
+```bash
+artifact init <id-or-url> --source ./dist
+artifact --json info
+artifact --json push --base-version <verified-live-version> --dry-run
+artifact --json push --base-version <verified-live-version>
+```
+
+Initialization is offline and does not establish a baseline. Inspect the live version before the first push. The source must remain within the configured project directory. Later pushes use the saved baseline.
+
+## History and rollback
+
+```bash
+artifact --json history <target>
+artifact --json rollback <target> --to-version <retained-version> --dry-run
+artifact --json rollback <target> --to-version <retained-version>
+```
+
+Rollback dry-run reads the service but does not write it. Rollback deploys the old original files as a new version and preserves sharing. Local source and state remain unchanged; pull into a new directory before continuing from the restored baseline.
+
+## Sharing and deletion
+
+```bash
+artifact --json share <target>
+artifact --json share <target> --mode private --yes
+artifact --json share <target> --mode org --yes
+artifact --json delete <target> --yes
+```
+
+`private` selects owner-only access and clears explicit readers. `org` allows organization access while retaining existing explicit readers. Only perform these changes when authorized. Deletion requires an explicit target and retains local files.
+
+## Watch
+
+`artifact --json watch --once` checks a synchronized project and publishes a stable change once. Without `--once`, the process keeps watching until stopped. Defaults are a 2,000 ms poll and 750 ms debounce. Conflicts, credential failures, unstable files during preparation, or metadata failures stop the process. Do not start a persistent watcher unless requested.
+
+## Output
+
+Normal output is formatted JSON. `--json` emits one compact object to stdout, including errors. Continuous watch emits JSON Lines. `open --json` prints a URL without opening a browser.
+
+Exit codes: `0` success, `1` remote/filesystem/partial failure, `2` invalid input/configuration, `3` authentication required, `4` version conflict.
+
+## Static asset boundaries
+
+- New directory exports only; existing directories are not overwritten.
+- At most 256 files, 16 MiB of raw files, and 16 MiB of encoded upload JSON.
+- `index.html` is required. Binary upload content uses Base64.
+- Hidden paths, `node_modules`, and `target` are skipped on collection. Symlinks, unsafe paths, unsupported upload types, and invalid UTF-8 text are rejected.
+- Directory pushes replace the complete deployed file set. Removed local files disappear from the next version.
+- `diff` reports added/modified/deleted paths and hashes, not a line-by-line diff. `diff --remote` performs a service read.
+- Runtime databases, backend services, and ordinary Claude chat Artifacts are outside this CLI's verified scope.
