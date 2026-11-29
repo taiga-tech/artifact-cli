@@ -169,6 +169,8 @@ title = "Dashboard"
 | `info [IDまたはURL]` | 詳細情報を取得。省略時はプロジェクト設定を利用 |
 | `init ID --source PATH` | ローカルディレクトリを既存Artifactに関連付け |
 | `create [PATH]` | 静的ファイルから新規作成 |
+| `types [--query TEXT]` | 型（スライド、ドキュメント、Design Systemなど）の一覧を取得 |
+| `create --type TYPE --output DIR` | 型からArtifactを新規作成し、新しいディレクトリへ取得 |
 | `pull ID --output DIR` | 元の配信ファイルを新しいディレクトリへ保存 |
 | `push` | バージョン条件付きで配信ファイルを置換 |
 | `status` | 最後に保存した状態とローカルを比較 |

@@ -7,11 +7,14 @@ mod sharing;
 mod snapshot;
 #[cfg(test)]
 mod tests_sharing;
+mod types;
 
 #[cfg(test)]
 mod tests_control;
 #[cfg(test)]
 mod tests_snapshot;
+#[cfg(test)]
+mod tests_types;
 
 pub use models::{ArtifactMetadata, Deployment, RemoteAsset, Snapshot};
 
