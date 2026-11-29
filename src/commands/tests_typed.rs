@@ -1,5 +1,5 @@
 //! Typed artifacts: files served from the artifact's type are never uploaded.
-use super::{publish, read, Context};
+use super::{publish, Context};
 use crate::{
     config::{Project, State},
     error::Error,
@@ -14,24 +14,24 @@ use wiremock::{
     Mock, MockServer, ResponseTemplate,
 };
 
-const ID: &str = "11111111-1111-4111-8111-111111111111";
-const TYPE: &str = "22222222-2222-4222-8222-222222222222";
-const PAGE: &str = "<!doctype html><title>Type page</title>";
-const RUNTIME: &str = "console.log('type runtime');";
-const README: &str = "# Own content\n";
+pub(super) const ID: &str = "11111111-1111-4111-8111-111111111111";
+pub(super) const TYPE: &str = "22222222-2222-4222-8222-222222222222";
+pub(super) const PAGE: &str = "<!doctype html><title>Type page</title>";
+pub(super) const RUNTIME: &str = "console.log('type runtime');";
+pub(super) const README: &str = "# Own content\n";
 
 fn sha(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
-fn context(server: &MockServer) -> Context {
+pub(super) fn context(server: &MockServer) -> Context {
     Context {
         config_dir: None,
         test_base: Some(server.uri()),
     }
 }
 
-fn type_paths() -> BTreeSet<String> {
+pub(super) fn type_paths() -> BTreeSet<String> {
     BTreeSet::from(["index.html".into(), "artifact-type/app.js".into()])
 }
 
@@ -51,7 +51,7 @@ fn typed_source() -> TempDir {
     directory
 }
 
-fn detail() -> Value {
+pub(super) fn detail() -> Value {
     let src = json!({"slug":TYPE,"ver":"t1"});
     json!({"ver":"v1","live":"v1","title":"Typed","favicon":"*","assetToken":"asset-token","files":[
         {"path":"index.html","contentType":"text/html","size":PAGE.len(),"sha256":sha(PAGE),"src":src},
@@ -60,7 +60,7 @@ fn detail() -> Value {
     ]})
 }
 
-async fn mount_detail(server: &MockServer) {
+pub(super) async fn mount_detail(server: &MockServer) {
     Mock::given(method("GET"))
         .and(path(format!("/api/frame/{ID}")))
         .respond_with(ResponseTemplate::new(200).set_body_json(detail()))
@@ -93,37 +93,6 @@ async fn posted_manifest_paths(server: &MockServer) -> Vec<String> {
         .keys()
         .cloned()
         .collect()
-}
-
-#[tokio::test]
-async fn pull_records_type_files_in_the_baseline() {
-    let server = MockServer::start().await;
-    mount_detail(&server).await;
-    for (file, text) in [
-        ("index.html", PAGE),
-        ("artifact-type/app.js", RUNTIME),
-        ("project/README.md", README),
-    ] {
-        Mock::given(method("GET"))
-            .and(path(format!("/_f/v1/_src/{file}")))
-            .respond_with(ResponseTemplate::new(200).set_body_string(text))
-            .mount(&server)
-            .await;
-    }
-    let directory = tempfile::tempdir().unwrap();
-    let destination = directory.path().join("typed");
-    let result = read::pull(&context(&server), ID, &destination, None)
-        .await
-        .unwrap();
-    assert_eq!(result["files"], 3);
-    assert_eq!(result["type_files"], 2);
-    let state = Project::required(&destination)
-        .unwrap()
-        .state()
-        .unwrap()
-        .unwrap();
-    assert_eq!(state.type_files, type_paths());
-    assert_eq!(state.sha256.len(), 3);
 }
 
 #[tokio::test]
@@ -263,4 +232,32 @@ async fn type_files_do_not_count_toward_the_upload_file_limit() {
         .await
         .unwrap_err();
     assert!(error.to_string().contains("at most 256 files"));
+}
+
+#[tokio::test]
+async fn untouched_type_files_are_excluded_after_the_type_moves_on() {
+    // The live version serves a newer type release than the pulled copy.
+    let server = MockServer::start().await;
+    let directory = typed_source();
+    fs::write(directory.path().join("project/README.md"), "# Edited\n").unwrap();
+    let mut live = detail();
+    live["files"][0]["sha256"] = json!(sha("<!doctype html><title>Newer type</title>"));
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/{ID}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(live))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"slug":ID,"version":"v2"})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = publish::push(&context(&server), push_options(&directory, false))
+        .await
+        .unwrap();
+    assert_eq!(result["type_files_excluded"], 2);
+    assert_eq!(
+        posted_manifest_paths(&server).await,
+        vec!["project/README.md"]
+    );
 }

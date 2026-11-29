@@ -156,7 +156,18 @@ pub(super) async fn push_checked(
     if current.live.as_deref().unwrap_or(&current.version) != base {
         return Err(Error::Conflict);
     }
-    let type_files = current.type_files();
+    // Judge local type files against what was pulled when known: a type file
+    // the user did not touch is excluded even if the type has moved on since.
+    let type_files: BTreeMap<_, _> = current
+        .type_files()
+        .into_iter()
+        .map(|(path, live)| {
+            let pulled = saved_state
+                .as_ref()
+                .and_then(|s| s.sha256.get(&path).cloned());
+            (path, pulled.or(live))
+        })
+        .collect();
     let (upload, excluded) = exclude_type_files(&bundle, &type_files)?;
     let title = explicit_title
         .or(current.title)
