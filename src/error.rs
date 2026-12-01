@@ -119,7 +119,7 @@ impl Error {
                 value["error"]["hint"] = json!(if *resendable {
                     "Do not rerun the same command. Check artifact history, or run push again with --resend-attempt <attempt_id> to resend this attempt safely."
                 } else {
-                    "Do not rerun the same command. Check artifact list or history to see whether the write was applied."
+                    "Do not rerun the same command. Check artifact info, share, list or history to see whether the write was applied."
                 });
             }
             Self::Refused { kind, retry_after } => {

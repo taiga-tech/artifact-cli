@@ -6,7 +6,7 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 
 | 項目 | 内容 |
 | --- | --- |
-| 表の確認日 | 2026-12-01 |
+| 表の確認日 | 2026-12-02 |
 | 通信先 | 管理APIは `https://api.anthropic.com` に固定する。リダイレクトは追跡しない。ファイルは `https://{UUID}.frame.claudeusercontent.com` から取得し、OAuthトークンは送らない |
 
 ### 状態の書き方
@@ -32,26 +32,26 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 
 | メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/frame/frames?limit=N` | 最大1000件。ページ送りなし | — | `list` | 既存 | 実機 2026-11-30 | 済 | 2026-11-30 | — |
-| `GET` | `/api/frame/artifacts` | `rel=mine\|shared\|all`、`kind`、`sort`、`limit`、`page_token` | — | 未定 | #3 | 形式未検証 | 未 | 未確認 | — |
+| `GET` | `/api/frame/frames?limit=N` | 最大1000件。ページ送りなし。`source_surface` などを含む | — | `list`（既定）。`/artifacts` が使えないときの代わり | 既存・#3 | 実機 2026-11-30 | 済 | 2026-11-30・2026-12-02 | — |
+| `GET` | `/api/frame/artifacts` | `rel=mine\|shared\|all`、`kind`、`sort`、`limit`、`page_token` | — | `list --scope --pinned --page-token` | #3 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
 | `GET` | `/api/frame/{id}[?ver=V]` | 詳細、ファイル一覧、`assetToken` | — | `info`、`pull` | 既存 | 実機 2026-11-30 | 済 | 2026-11-30 | — |
-| `GET` | `/api/frame/read/{id}` | 所有・共有の状態、contract、capabilities | — | 未定 | #3 | 形式未検証 | 未 | 未確認 | — |
+| `GET` | `/api/frame/read/{id}` | 公開の有無、contract、capabilities | — | `info`（`access`） | #3 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
 | `POST` | `/api/frame/deploy/direct` | `mode=replace`、`slug`、`baseVersion`、`manifest` | `baseVersion`。`attempt_id`。明示したときだけ `resend=1` | `create`、`push`、`rollback`。再送は `push --resend-attempt` だけ | 既存・#2 | 実機 2026-11-30、`attempt_id`・`resend` は実機 2026-12-01 | 済 | — | 2026-12-01（検証用Artifactで確認。[verification.md](verification.md)） |
 | `POST` | `/api/frame/deploy/direct`（`mode=patch`） | 削除は `null`。`baseVersion` が必須 | 同上。256件を超える分割は明示フラグを付けたときだけ | 未定 | #8 | 実機 2026-11-30（受け付けることのみ） | 未 | — | 未確認 |
 | `POST` | `/api/frame/deploy/prepare` | `{slug?, shas}` → `missing` | 送信前の確認 | 未定 | #9 | 形式未検証 | 未 | — | 未確認 |
 | `POST` | `/api/frame/upload` | 不足しているデータ、他のArtifactからのコピー（`from`） | — | 未定 | #9 | 形式未検証 | 未 | — | 未確認 |
-| `GET` | `/api/frame/versions/{id}` | `live`、`history` | — | `history` | 既存 | 形式未検証 | 済 | 未記録 | — |
-| `POST` | `/api/frame/retitle/{id}` | `{"title"}` | 未確認 | 未定 | #3 | 形式未検証 | 未 | — | 未確認 |
-| `POST`・`DELETE` | `/api/frame/favorite/{id}` | ピン留め・解除 | — | 未定 | #3 | 形式未検証 | 未 | — | 未確認 |
-| `DELETE` | `/api/frame/{id}` | — | `--yes` とIDの明示が必須 | `delete` | 既存 | 形式未検証 | 済 | — | 2026-12-01（検証用Artifactのみ） |
+| `GET` | `/api/frame/versions/{id}` | `live`、`history`、各バージョンの `title`・`label`・`note` | — | `history` | 既存・#3 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
+| `POST` | `/api/frame/retitle/{id}` | `{"title"}` → `{title, version}`。新しいバージョンになる | 基準バージョンの条件なし。失敗時は `outcome_unknown` | `rename` | #3 | 実機 2026-12-02 | 済 | — | 2026-12-02（検証用Artifactのみ） |
+| `POST`・`DELETE` | `/api/frame/favorite/{id}` | ピン留め・解除。一覧の `starred` に反映される | 失敗時は `outcome_unknown` | `pin`、`unpin` | #3 | 実機 2026-12-02 | 済 | — | 2026-12-02（検証用Artifactのみ） |
+| `DELETE` | `/api/frame/{id}` | — | `--yes` とIDの明示が必須。失敗時は `outcome_unknown` | `delete` | 既存・#3 | 実機 2026-12-01 | 済 | — | 2026-12-01・2026-12-02（検証用Artifactのみ） |
 
 ### 共有（#3）
 
 | メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/frame/perm/{id}` | 公開範囲、メンバー、`version` | — | `share` | 既存 | 形式未検証 | 済 | 未記録 | — |
-| `PATCH` | `/api/frame/perm/{id}` | 公開範囲の変更 | `If-Match: version` | `share --mode --yes`、`create` | 既存 | 形式未検証 | 済 | — | 未記録 |
-| `PATCH` | `/api/frame/perm/{id}` | メンバーと権限（アカウントUUIDで指定） | `If-Match: version` | 未定 | #3 | 形式未検証 | 未 | — | 未確認 |
+| `GET` | `/api/frame/perm/{id}` | 公開範囲、`users`・`viewers`・`commenters`・`editors`、`orgReadLevel`、`write`、`viewersEnabled`・`commentersEnabled`、`owner_account`、`version` | — | `share` | 既存・#3 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
+| `PATCH` | `/api/frame/perm/{id}` | 公開範囲の変更 | `If-Match: version`。失敗時は `outcome_unknown` | `share --mode --yes`、`create` | 既存・#3 | 実機 2026-12-02 | 済 | — | 2026-12-02（`private` のみ。この検証アカウントでは `org` を割り当てられない） |
+| `PATCH` | `/api/frame/perm/{id}` | メンバーと権限（`read.users`、`viewers`、`commenters`。アカウントUUIDで指定） | `If-Match: version`。送った後に読み直して確認する | `share --add/--remove --access --yes` | #3 | 形式未検証 | 済 | — | 未確認（他の人のアカウントUUIDが必要。変更が不要な場合にPATCHを送らないことだけ確認した） |
 
 ### 型と実行環境の仕様（#4）
 
@@ -105,7 +105,7 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 | --- | --- | --- |
 | スレッドの新規作成、本人名義でのコメント、`/resolve` | 想定される応答は `403 this comment action requires a claude.ai session` | OAuthで実行できるようになったか |
 | 組織外から共有されたArtifactの一覧（`/frames/external`） | ブラウザセッションが必要 | 同上 |
-| `rel=favorited`・`rel=template` での一覧 | `403 artifacts listing serves session-credential callers only` で拒否される | 同上。ピン留めの絞り込みは `starred` フラグで代用できるか |
+| `rel=favorited`・`rel=template` での一覧 | `403 artifacts listing serves session-credential callers only` で拒否される | 同上。CLIはピン留めの絞り込みを `starred` で代用する（2026-12-02に確認） |
 | メールアドレスでの共有 | ルートはアカウントUUIDしか受け付けない。名前からUUIDを引くAPIが確認できていない | 名前からUUIDを引くAPIがあるか |
 | 更新通知（`/subscribe/{id}`） | Claude Code自身のセッションが発行するwebhookに依存する | なし（`watch` は定期的な問い合わせで代用する） |
 | 組織外で書かれた内容を含むArtifactの詳細 | `403 client_update_required`。CLIはClaude Codeを名乗らない | なし（`outside_content_restricted` として案内する） |
@@ -118,9 +118,10 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 | `response.rs` | エラー応答の分類（`Retry-After` と機械可読なコードだけを読む） |
 | `limits.rs` | 送受信サイズの上限 |
 | `deploy.rs` | deployと `Attempt`（`attempt_id`・`resend`） |
-| `control.rs` | 一覧、詳細、履歴、削除 |
-| `sharing.rs`、`types.rs`、`snapshot.rs` | 共有、型、ファイル取得 |
-| （予定）`artifacts.rs` | #3 名前変更、ピン留め、アクセス状態、ページ送り付きの一覧 |
+| `control.rs` | ページ送りのない一覧、詳細、履歴、削除 |
+| `sharing.rs`、`sharing_change.rs` | 共有設定の取得・変更、メンバー変更の計算 |
+| `artifacts.rs` | ページ送り付きの一覧、アクセス状態、名前変更、ピン留め |
+| `types.rs`、`snapshot.rs` | 型、ファイル取得 |
 | （予定）`contract.rs`、`comments.rs`、`profiles.rs`、`blobs.rs`、`db.rs`、`staging.rs` | #4〜#9 |
 
 ファイルは約300行を目安にします。応答の型はAPIごとに定義し、DBの文書など中身を決められないデータだけをJSONのまま扱います。

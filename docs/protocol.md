@@ -60,6 +60,32 @@ CLIはdeployのたびに、新しいUUIDを `attempt_id` として付けます�
   - 再送が `replayed: true` で答えられるのは、その試行で作られたバージョンがライブである間だけでした。より新しいバージョンがあると `409` の競合になります。
   - サービスは、再送の本文が最初の送信と同じかを確かめません。そのため、CLIは `replayed` の応答を受けたら、返されたバージョンのファイルのSHA-256をローカルの内容と照合します。一致したときだけ、ローカルの基準を進めます。
 
+## 一覧・アクセス状態・名前変更・ピン留め・共有メンバー
+
+2026-12-02に実アカウントで確認しました。読み取りは既存のArtifactで行いました。書き込みは、検証用に作って最後に削除したArtifactで行いました。
+
+- `GET /api/frame/artifacts?rel=R&kind=page,document&sort=last_viewed&limit=N[&page_token=T]` は `artifacts` と `next_page_token` を返しました。
+  - 各行は `id`、`kind`、`rel`、`title`、`type_title`、`created_at`、`updated_at`、`starred`、`audience`（確認時は `"owner"` などの文字列）、`owner_account` などを持ちます。
+  - `page_token` で次のページを取得でき、ページ間で重複はありませんでした。
+  - `rel=shared` は共有されたArtifactだけを返しました。
+  - この一覧は `source_surface`、`label`、`owner_email`、閲覧数を返しませんでした。既定の `list` と同じ39件を返しました。そのため、CLIはフラグのない `list` ではこれまでどおり `/api/frame/frames` を使い、`--scope mine|shared`、`--pinned`、`--page-token` を指定したときだけこの一覧を使います。
+  - CLIはピン留めの絞り込みに、一覧の `starred` を使います。
+  - この一覧が400・403・404を返した場合、CLIはページ送りのない `/api/frame/frames` に切り替えます。
+- `GET /api/frame/read/{id}` は次の項目を返しました。CLIはこの3項目だけを出力し、`capabilities` は名前だけにします。
+  - `public`
+  - `contract`（例：`0.2.47`）
+  - `capabilities`（名前をキーとするオブジェクト）
+- `POST /api/frame/retitle/{id}` に `{"title"}` を送ると、`title` と `version` が返りました。履歴には新しいバージョンが増えました。それより前にpullしたディレクトリからpushすると、`409` の競合になりました。
+- `POST /api/frame/favorite/{id}` でピン留め、`DELETE` で解除できました。結果は一覧の `starred` に反映されました。
+- `GET /api/frame/perm/{id}` は次の項目を返しました。
+  - `read.mode`・`read.users`
+  - `viewers`、`commenters`、`editors`
+  - `orgReadLevel`、`write.mode`
+  - `viewersEnabled`、`commentersEnabled`
+  - `owner_account`、`version`
+- メンバーの変更では、CLIは `read`・`viewers`・`commenters` を計算し、`If-Match` を付けてPATCHします。他の人のアカウントUUIDが必要なため、このPATCHは実環境で確認していません。
+- 共有設定の変更、削除、名前変更、ピン留めで通信断・408・5xxが起きた場合、CLIは結果不明（`outcome_unknown`）として扱います。
+
 ## エラー応答の分類
 
 CLIはエラー応答の本文を表示しません。本文から読み取るのは、次の短いコードだけです。

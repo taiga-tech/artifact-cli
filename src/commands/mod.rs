@@ -1,5 +1,6 @@
 mod create_type;
 mod local;
+mod manage;
 mod publish;
 mod read;
 mod sync;
@@ -51,12 +52,13 @@ pub async fn run(cli: Cli) -> Result<Value> {
     };
     match cli.command {
         Command::Doctor { online } => read::doctor(&context, online).await,
-        Command::List { limit } => context.client()?.list(limit).await,
-        Command::Info { target: input } => Ok(context
-            .client()?
-            .detail(&target(input.as_deref())?, None)
-            .await?
-            .to_public_json()),
+        Command::List {
+            limit,
+            scope,
+            pinned,
+            page_token,
+        } => manage::list(&context, limit, &scope, pinned, page_token).await,
+        Command::Info { target: input } => manage::info(&context, input.as_deref()).await,
         Command::Init {
             target,
             source,
@@ -113,19 +115,22 @@ pub async fn run(cli: Cli) -> Result<Value> {
         Command::Share {
             target: input,
             mode,
+            add,
+            remove,
+            access,
             yes: _,
         } => {
-            let id = target(input.as_deref())?;
-            let client = context.client()?;
-            match mode {
-                Some(mode) => {
-                    client
-                        .set_sharing(&id, if mode == "private" { "owner" } else { "org" })
-                        .await
-                }
-                None => client.sharing(&id).await,
-            }
+            let options = manage::ShareOptions {
+                mode,
+                add,
+                remove,
+                access,
+            };
+            manage::share(&context, input.as_deref(), options).await
         }
+        Command::Rename { target, title } => manage::rename(&context, &target, &title).await,
+        Command::Pin { target } => manage::pin(&context, &target, true).await,
+        Command::Unpin { target } => manage::pin(&context, &target, false).await,
         Command::Rollback {
             target: input,
             to_version,

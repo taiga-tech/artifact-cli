@@ -1,17 +1,23 @@
 //! Frame protocol adapter. The production origins are fixed and redirects are disabled.
 
+mod artifacts;
 mod control;
 mod deploy;
 mod limits;
 mod models;
 mod response;
 mod sharing;
+mod sharing_change;
 mod short_id;
 mod snapshot;
 #[cfg(test)]
 mod tests_sharing;
+#[cfg(test)]
+mod tests_sharing_change;
 mod types;
 
+#[cfg(test)]
+mod tests_artifacts;
 #[cfg(test)]
 mod tests_control;
 #[cfg(test)]
@@ -21,8 +27,10 @@ mod tests_snapshot;
 #[cfg(test)]
 mod tests_types;
 
+pub use artifacts::{ListOptions, Scope};
 pub use deploy::Attempt;
 pub use models::{ArtifactMetadata, Deployment, RemoteAsset, Snapshot};
+pub use sharing_change::{Access, MemberChange};
 
 use crate::error::{Error, Result};
 use limits::{encode_request, read_limited};
@@ -161,6 +169,29 @@ impl ApiClient {
         .unwrap();
         client.asset_base = Some(base);
         client
+    }
+}
+
+/// A write whose transport or server failed may still have been applied.
+/// Report it as an unknown outcome so callers check state instead of retrying.
+pub(crate) fn uncertain_write(error: Error) -> Error {
+    match error {
+        Error::Network | Error::Protocol(_) => Error::OutcomeUnknown {
+            attempt_id: None,
+            resendable: false,
+        },
+        Error::Http { status } if status == 408 || status >= 500 => Error::OutcomeUnknown {
+            attempt_id: None,
+            resendable: false,
+        },
+        Error::Refused {
+            kind: crate::error::Refusal::ServiceUnavailable,
+            ..
+        } => Error::OutcomeUnknown {
+            attempt_id: None,
+            resendable: false,
+        },
+        other => other,
     }
 }
 

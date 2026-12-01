@@ -42,6 +42,34 @@ RustSecデータベースの参照コミットは `ea5dfbd1213db9152043a034f2838
 - サービスが再送を `replayed` として扱うのは、その試行で作られたバージョンがライブである間だけでした。それより新しいバージョンがあると、`baseVersion` の確認によって競合になります。
 - サービスは再送の本文が最初の送信と同じかを確かめません。そのため、CLI側でのハッシュの照合が必要です。
 
+## 2026年12月2日：#3 Artifact本体・履歴・共有
+
+`mise run check` は成功しました（テスト121件）。
+
+読み取りは既存のArtifactで行いました。書き込みは、この確認のために作ったArtifactだけで行い、最後に `delete --yes` で削除しました。削除後に `info` が `404` を返すことも確かめています。
+
+| 手順 | 結果 |
+| --- | --- |
+| `list --scope mine --limit 2`、続けて `--page-token` | 2件ずつ返った。`next_page_token` で続きのページを取得でき、ページ間で重複はなかった |
+| `list --scope shared` / `all`、`list --pinned` | `shared` は共有されたArtifactだけを返した。`--pinned` は0件（ピン留めなし） |
+| 既定の `list`（従来の一覧）とページ送り付きの一覧の比較 | どちらも同じ39件（chat 19、code 12、cowork 6、design 1、不明 1）。ページ送り付きの一覧は `source_surface` などを返さなかったため、既定は従来の一覧のままにした |
+| `info`（既存のArtifact） | `access` に `public: false`、`contract`、`capabilities` の名前一覧が入った |
+| `share`（既存のArtifact） | メンバーの一覧、`viewers_enabled`、`commenters_enabled`、`org_read_level`、`write_mode`、`owner_account` を表示した |
+| `rename`（検証用） | 新しいバージョンになり、`info` と `history` に新しいタイトルが出た。以前のプロジェクトからの `push` は `version_conflict` で止まった |
+| `pin` → `list --pinned` → `unpin` | ピン留めすると一覧に現れ、解除すると消えた |
+| `share --mode private --yes` | 成功した |
+| `share --mode org --yes` | この検証アカウントでは `org` を割り当てられないため、CLIはPATCHを送る前に拒否した（既存の動作） |
+| `share --remove <共有していないUUID> --yes` | `changed: false`。PATCHは送らなかった |
+| `share --add`、実際に共有している人への `--remove` | **未確認**。理由：他の人のアカウントUUIDが必要なため |
+
+`share --add` は次の手順で確認します。
+
+1. 検証用Artifactを1つ作る。
+2. 同じ組織の協力者のアカウントUUIDで `share <ID> --add <UUID> --yes` を実行する。協力者のUUIDは、その人のコメントの `author.account` などで確かめる。
+3. `share <ID>` で、`users` と `commenters` に追加されたことを確かめる。
+4. `share <ID> --remove <UUID> --yes` を実行し、削除されたことを確かめる。
+5. 検証用Artifactを削除する。
+
 ## ソースコードの検査
 
 利用者は `Cargo.toml` と `mise.toml` があるディレクトリで次のコマンドを実行できます。

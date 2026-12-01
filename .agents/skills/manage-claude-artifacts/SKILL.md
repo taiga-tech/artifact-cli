@@ -23,7 +23,7 @@ Use the standalone `artifact` executable built from the user's Rust `artifact-cl
 
 ## Edit an existing artifact
 
-1. Resolve the exact requested UUID, browser URL (`https://claude.ai/artifact/<short-id>`, accepted as is), `https://claude.ai/artifact/<UUID>` URL, or `https://claude.ai/code/artifact/<UUID>` URL. `outside_content_restricted` means a shared artifact the service serves only to Claude Code; tell the user to open it there or in the browser instead of retrying. `list` includes every surface and shared artifacts; check `source_surface` and `relation`. For an ambiguous selection, read `artifact --json list` and resolve the target from the user's request.
+1. Resolve the exact requested UUID, browser URL (`https://claude.ai/artifact/<short-id>`, accepted as is), `https://claude.ai/artifact/<UUID>` URL, or `https://claude.ai/code/artifact/<UUID>` URL. `outside_content_restricted` means a shared artifact the service serves only to Claude Code; tell the user to open it there or in the browser instead of retrying. `list` includes every surface and shared artifacts; check `relation` (and `source_surface` when present). Use `--scope mine|shared`, `--pinned`, and `--page-token <next_page_token>` to narrow or continue a listing. For an ambiguous selection, read `artifact --json list` and resolve the target from the user's request.
 2. Read `artifact --json info <target>` when metadata helps confirm the target.
 3. Pull into a new task directory: `artifact --json pull <target> --output <new-directory>`. Existing destinations are never overwritten.
 4. Edit the downloaded static files. Downloaded output may not contain the original React/Astro source project. Preserve unrelated files and avoid inventing missing source files.
@@ -38,6 +38,7 @@ Use the standalone `artifact` executable built from the user's Rust `artifact-cl
 - `outcome_unknown` (exit code 5) means the write may or may not have landed. Do not rerun the same command. For a push, run `artifact --json push --resend-attempt <attempt_id>` with the reported `attempt_id`; the service answers an applied attempt with `replayed: true` instead of applying it twice. For create, check `list`. Never report a successful update without evidence.
 - Exit code 6 (`publish_settling`, `rate_limited`, `service_unavailable`, `plan_limit`) means nothing was applied by that request. Report `retry_after_seconds` or `limit`; do not loop retries.
 - If `push --resend-attempt` returns `replay_differs`, the earlier attempt landed with other files. Pull into a new directory and compare before any further push.
-- Do not widen sharing, delete artifacts, or start an indefinite watch unless the user's request authorizes that action. For an authorized action, use the explicit `--yes` flag where required.
+- Do not widen sharing (`share --mode org`, `share --add`), delete artifacts, or start an indefinite watch unless the user's request authorizes that action. For an authorized action, use the explicit `--yes` flag where required. People are named by account UUID; never guess one.
+- `rename` records a new version, so an earlier pulled project will hit `version_conflict` on its next push; pull into a new directory first.
 
 Read [references/commands.md](references/commands.md) for creation, initialization, rollback, sharing, and output conventions.
