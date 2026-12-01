@@ -137,6 +137,27 @@ RustSecデータベースの参照コミットは `ea5dfbd1213db9152043a034f2838
 | `assets delete --yes`（svg 2件） | 両方 `deleted: true` になり、一覧から消えた |
 | 検証用Artifact2つを `delete --yes` | どちらも削除後、`info` は `404` を返した |
 
+## 2026年12月2日：#7 DB
+
+`mise run check` は成功しました（テスト168件）。
+
+| 手順 | 結果 |
+| --- | --- |
+| 既存のArtifactで `db whoami` / `db list` | `db` を宣言していないため、`capability_not_declared` になった（読むだけ） |
+| 検証用Artifact（`--capability db --capability user`）で `db whoami` | `u_` で始まるIDを返した |
+| `db set`（新規）→ `db get` | バージョン1で作成され、データを返した |
+| 既存の文書に `--if-version` なしで `db set` | `version_conflict`（何も書き込まれなかった） |
+| `db update --if-version 99`（古い値） | `version_conflict` |
+| `db update --if-version <正しい値>` | 成功し、バージョンが進んだ |
+| `db batch`（set 2件と update 1件） | 3件の `version` を返した |
+| `db list --limit 2`、`--all` | 2件と `next_cursor` を返した。`--all` では3件すべてを返した |
+| `db query --where done == false --order-by n:desc` | 条件に合う文書だけを返した |
+| `db edit` | 文字列の一部が置き換わった |
+| `data/users/me` への `set` と `get` | `me` が自分のIDに置き換わり、読み書きできた |
+| `db get --as-level view` | 応答した |
+| `db delete --if-version` | 削除され、`get` は `exists: false` を返した |
+| 検証用Artifactを `delete --yes` | 削除後、`info` は `404` を返した |
+
 ## ソースコードの検査
 
 利用者は `Cargo.toml` と `mise.toml` があるディレクトリで次のコマンドを実行できます。

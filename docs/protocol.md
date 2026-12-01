@@ -137,6 +137,22 @@ CLIはdeployのたびに、新しいUUIDを `attempt_id` として付けます�
 - `POST /api/frame/blob/{id}/agent-copy` に `{"from","ids"}` を送ると、新しいIDのデータが `from_id` 付きで返りました。
 - `POST /api/frame/blob/{id}/{asset}/agent-delete` に `{}` を送ると、`deleted: true` が返りました。
 
+## DB
+
+2026-12-02に、検証用に作って最後に削除したArtifact（`db`・`user` を宣言）で確認しました。
+
+- すべての操作は、`POST /api/frame/db/agent` に `{slug, verb, args, asLevel?, requireVersion?}` を送ります。
+- `whoami` は `{id}`（`u_` で始まるID）を返しました。
+- `set` には `{path, data, replace: true, ifVersion?}` を送ります。応答は `{version, usage}` でした。新しい文書のバージョンは1でした。
+- `requireVersion: true` を付けた場合、既存の文書に `ifVersion` なしで `set` すると `409` が返りました。古い `ifVersion` での `update` も `409` でした。CLIは、どちらも `version_conflict` として扱います。
+- `get` は `{exists, data, version, updatedAt}` を返しました。削除した文書は `exists: false` になりました。
+- `list` と `query` は `{docs, nextCursor}` を返しました。`limit` と `cursor` でページを送れました。`where`（`[{field, op, value}]`）と `orderBy`（`{field, direction}`）で絞り込みと並べ替えができました。
+- `str_replace` は、`{path, field, old_str, new_str, idem, ifVersion}` で文字列の一部を置き換えました。
+- `batch` は、`{ops: [{op, path, data?, replace?, ifVersion?}]}` に対して、各書き込みのバージョンを `results` で返しました。
+- `data/users/<自分のID>` への書き込みと読み取りができました。
+- `asLevel: "view"` での `get` も応答しました。
+- `db` を宣言していないArtifactでは、`capability_not_declared` になりました。
+
 ## エラー応答の分類
 
 CLIはエラー応答の本文を表示しません。本文から読み取るのは、次の短いコードだけです。
@@ -154,6 +170,7 @@ CLIはエラー応答の本文を表示しません。本文から読み取る�
 | `403` と `client_update_required` | `outside_content_restricted` |
 | `403`・`404` と `not_declared` または `capability_disabled` | `capability_not_declared` |
 | `409` と `summon_already_answered` | `summon_already_answered` |
+| `409`（DBの `version_mismatch`） | `version_conflict`（DBの文書の競合として案内） |
 | `409` と `publish_settling` | `publish_settling`（以前の送信は届いており、保存処理中） |
 | `409`（上記以外）、`412` | `version_conflict` |
 | `422` で本文に「belongs to the artifact's type」を含む | `type_file_locked` |
