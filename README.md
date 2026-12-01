@@ -8,15 +8,15 @@ CLIは既存のアクセストークンを読み取り、Artifact用のHTTP API�
 
 ## 実装範囲と確認状況
 
-| 項目 | 内容 |
-| --- | --- |
-| 入力 | 単一のHTMLファイル、または `index.html` を含むビルド済みの静的ディレクトリ |
-| 操作 | 一覧（ページ送り・絞り込み）、詳細とアクセス状態、作成、取得、更新、履歴、復元、共有設定とメンバー、名前変更、ピン留め、削除、型の詳細、実行環境の仕様（contract）、機能の宣言、コメントの取得・返信・解決、利用者の表示名、アップロード済みデータ、DBの読み書き、ローカル差分、変更監視 |
-| 認証 | Claude Codeの既存アクセストークンを読み取り専用で参照 |
-| 出力 | 通常表示、`--json` による構造化した出力 |
-| 環境 | mise、Rust 1.100.1、`Cargo.lock` で固定した依存関係 |
-| APIの位置づけ | 公開OSSの実装から確認した非公開API。Anthropicの公式連携SDKではない |
-| 実アカウント | この成果物の作成時点では接続試験を実施していない |
+| 項目          | 内容                                                                                                                                                                                                                                                                                     |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 入力          | 単一のHTMLファイル、または `index.html` を含むビルド済みの静的ディレクトリ                                                                                                                                                                                                               |
+| 操作          | 一覧（ページ送り・絞り込み）、詳細とアクセス状態、作成、取得、更新、履歴、復元、共有設定とメンバー、名前変更、ピン留め、削除、型の詳細、実行環境の仕様（contract）、機能の宣言、コメントの取得・返信・解決、利用者の表示名、アップロード済みデータ、DBの読み書き、ローカル差分、変更監視 |
+| 認証          | Claude Codeの既存アクセストークンを読み取り専用で参照                                                                                                                                                                                                                                    |
+| 出力          | 通常表示、`--json` による構造化した出力                                                                                                                                                                                                                                                  |
+| 環境          | mise、Rust 1.100.1、`Cargo.lock` で固定した依存関係                                                                                                                                                                                                                                      |
+| APIの位置づけ | 公開OSSの実装から確認した非公開API。Anthropicの公式連携SDKではない                                                                                                                                                                                                                       |
+| 実アカウント  | この成果物の作成時点では接続試験を実施していない                                                                                                                                                                                                                                         |
 
 APIの根拠と実装上の制限は [docs/protocol.md](docs/protocol.md) に記載しています。API全体の対応状況と確認状況は [docs/api-matrix.md](docs/api-matrix.md)、終了コードとエラーコードは [docs/commands.md](docs/commands.md#終了コードとエラーコード) を参照してください。
 
@@ -78,12 +78,12 @@ artifact doctor --online
 
 `doctor` はローカルの保存内容だけを確認します。`doctor --online` は一覧取得のAPIを読み取り専用で呼び出し、サーバーがトークンを受け付けるか確認します。
 
-| 実行環境 | CLIが読む保存先 |
-| --- | --- |
-| macOS・標準設定 | `Claude Code-credentials` というmacOS Keychain項目。項目が存在しない場合だけ `~/.claude/.credentials.json` |
-| Linux・WSL | `~/.claude/.credentials.json` |
-| Windows | `%USERPROFILE%\.claude\.credentials.json` |
-| `CLAUDE_CONFIG_DIR` または `--claude-config-dir` の指定あり | 指定ディレクトリの `.credentials.json` |
+| 実行環境                                                    | CLIが読む保存先                                                                                            |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| macOS・標準設定                                             | `Claude Code-credentials` というmacOS Keychain項目。項目が存在しない場合だけ `~/.claude/.credentials.json` |
+| Linux・WSL                                                  | `~/.claude/.credentials.json`                                                                              |
+| Windows                                                     | `%USERPROFILE%\.claude\.credentials.json`                                                                  |
+| `CLAUDE_CONFIG_DIR` または `--claude-config-dir` の指定あり | 指定ディレクトリの `.credentials.json`                                                                     |
 
 明示した `--claude-config-dir` は環境変数より優先されます。
 
@@ -162,25 +162,25 @@ title = "Dashboard"
 
 ## コマンド一覧
 
-| コマンド | 処理 |
-| --- | --- |
-| `doctor [--online]` | ローカル認証情報を確認。`--online` はAPIへの読み取りを追加 |
-| `list [--limit 1000]` | 全サーフェスと共有分を含むArtifactの一覧を取得。指定範囲は1〜1000件 |
-| `info [IDまたはURL]` | 詳細情報を取得。省略時はプロジェクト設定を利用 |
-| `init ID --source PATH` | ローカルディレクトリを既存Artifactに関連付け |
-| `create [PATH]` | 静的ファイルから新規作成 |
-| `types [--query TEXT]` | 型（スライド、ドキュメント、Design Systemなど）の一覧を取得 |
-| `create --type TYPE --output DIR` | 型からArtifactを新規作成し、新しいディレクトリへ取得 |
-| `pull ID --output DIR` | 元の配信ファイルを新しいディレクトリへ保存 |
-| `push` | バージョン条件付きで配信ファイルを置換 |
-| `status` | 最後に保存した状態とローカルを比較 |
-| `diff [--remote]` | 追加・変更・削除したパスを表示。`--remote` は現在の配信内容と比較 |
-| `history [IDまたはURL]` | サービスが保持している履歴を取得 |
-| `share [IDまたはURL]` | 共有設定を確認。`--mode private\|org --yes` で変更 |
-| `rollback [ID] --to-version VERSION` | 過去のファイルを新しいバージョンとして反映 |
-| `open [IDまたはURL] [--print]` | ブラウザで表示。`--print` はURLを表示 |
-| `delete ID --yes` | 明示したArtifactを削除。ローカルファイルは保持 |
-| `watch [--once]` | 同期済みプロジェクトの変更を監視し、保存内容が安定した後に反映 |
+| コマンド                             | 処理                                                                |
+| ------------------------------------ | ------------------------------------------------------------------- |
+| `doctor [--online]`                  | ローカル認証情報を確認。`--online` はAPIへの読み取りを追加          |
+| `list [--limit 1000]`                | 全サーフェスと共有分を含むArtifactの一覧を取得。指定範囲は1〜1000件 |
+| `info [IDまたはURL]`                 | 詳細情報を取得。省略時はプロジェクト設定を利用                      |
+| `init ID --source PATH`              | ローカルディレクトリを既存Artifactに関連付け                        |
+| `create [PATH]`                      | 静的ファイルから新規作成                                            |
+| `types [--query TEXT]`               | 型（スライド、ドキュメント、Design Systemなど）の一覧を取得         |
+| `create --type TYPE --output DIR`    | 型からArtifactを新規作成し、新しいディレクトリへ取得                |
+| `pull ID --output DIR`               | 元の配信ファイルを新しいディレクトリへ保存                          |
+| `push`                               | バージョン条件付きで配信ファイルを置換                              |
+| `status`                             | 最後に保存した状態とローカルを比較                                  |
+| `diff [--remote]`                    | 追加・変更・削除したパスを表示。`--remote` は現在の配信内容と比較   |
+| `history [IDまたはURL]`              | サービスが保持している履歴を取得                                    |
+| `share [IDまたはURL]`                | 共有設定を確認。`--mode private\|org --yes` で変更                  |
+| `rollback [ID] --to-version VERSION` | 過去のファイルを新しいバージョンとして反映                          |
+| `open [IDまたはURL] [--print]`       | ブラウザで表示。`--print` はURLを表示                               |
+| `delete ID --yes`                    | 明示したArtifactを削除。ローカルファイルは保持                      |
+| `watch [--once]`                     | 同期済みプロジェクトの変更を監視し、保存内容が安定した後に反映      |
 
 詳細な引数、通信と書き込みの有無は [docs/commands.md](docs/commands.md) に記載しています。`artifact <command> --help` でも各引数を確認できます。
 
@@ -200,13 +200,13 @@ artifact --json push --dry-run
 
 配信先の更新に成功した後でローカル状態の保存に失敗した場合、CLIは `ok: false`、`remote_written: true`、`local_state_saved: false` を返し、終了コード1で停止します。利用者は返されたArtifact IDとバージョンを保持し、再送する前に配信先を確認します。
 
-| 終了コード | 意味 |
-| --- | --- |
-| `0` | 成功 |
-| `1` | 通信、ファイル処理、API応答などのエラー |
-| `2` | 引数、入力ファイル、設定のエラー |
-| `3` | 認証情報の不足、期限切れ、HTTP 401 |
-| `4` | 配信先のバージョン競合 |
+| 終了コード | 意味                                    |
+| ---------- | --------------------------------------- |
+| `0`        | 成功                                    |
+| `1`        | 通信、ファイル処理、API応答などのエラー |
+| `2`        | 引数、入力ファイル、設定のエラー        |
+| `3`        | 認証情報の不足、期限切れ、HTTP 401      |
+| `4`        | 配信先のバージョン競合                  |
 
 ## 制限
 
@@ -228,7 +228,7 @@ mise run deny
 mise run release
 ```
 
-Markdown を整形するには `mise run fmt:markdown` を実行します。書き換えずに整形状態を確認するには `mise run fmt:markdown --check` を実行します。
+Markdown を整形するには `mise run format` を実行します。書き換えずに整形状態を確認するには `mise run format --check` を実行します。`mise run check` は Markdown を整形してから Rust の検査を実行します。
 
 テストは仮の認証情報とローカルHTTPサーバーを使います。テストは実際のClaudeアカウントを必要としません。GitHub ActionsはLinux、Intel Mac、Windowsで整形・静的検査・テストを実行する構成です。リリース処理はLinuxとMacのARM64も含みます。
 

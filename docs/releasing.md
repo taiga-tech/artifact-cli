@@ -27,13 +27,13 @@ git push origin v0.1.0
 
 この操作により、ワークフローはビルドとテストに成功したアーカイブをGitHub Releaseとして公開します。既存のリリースは上書きしません。
 
-| 実行環境 | Rustターゲット |
-| --- | --- |
-| `ubuntu-24.04` | `x86_64-unknown-linux-gnu` |
+| 実行環境           | Rustターゲット              |
+| ------------------ | --------------------------- |
+| `ubuntu-24.04`     | `x86_64-unknown-linux-gnu`  |
 | `ubuntu-24.04-arm` | `aarch64-unknown-linux-gnu` |
-| `macos-15-intel` | `x86_64-apple-darwin` |
-| `macos-15` | `aarch64-apple-darwin` |
-| `windows-2025` | `x86_64-pc-windows-msvc` |
+| `macos-15-intel`   | `x86_64-apple-darwin`       |
+| `macos-15`         | `aarch64-apple-darwin`      |
+| `windows-2025`     | `x86_64-pc-windows-msvc`    |
 
 各ジョブは対象アーキテクチャの実行環境上でテストとビルドを行います。実行環境のラベルは [GitHub公式の一覧](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) で確認しています。LinuxバイナリはGNU libc向けです。macOSバイナリにはAppleの署名や公証を付けません。
 
@@ -81,11 +81,11 @@ miseのGitHubバックエンドはGitHub Releasesのアーカイブから実行�
 
 2026-11-30に公式リポジトリのリリースとGit参照を照合しました。ワークフローは以下のコミットを指定します。
 
-| Action | 確認したリリース | コミット |
-| --- | --- | --- |
-| `actions/checkout` | [v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1) | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
-| `actions/upload-artifact` | [v7.0.2](https://github.com/actions/upload-artifact/releases/tag/v7.0.2) | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+| Action                      | 確認したリリース                                                           | コミット                                   |
+| --------------------------- | -------------------------------------------------------------------------- | ------------------------------------------ |
+| `actions/checkout`          | [v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1)          | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
+| `actions/upload-artifact`   | [v7.0.2](https://github.com/actions/upload-artifact/releases/tag/v7.0.2)   | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
 | `actions/download-artifact` | [v8.0.2](https://github.com/actions/download-artifact/releases/tag/v8.0.2) | `9000827ccba6bdab643e8b6fd33ac0654aef8333` |
-| `actions/attest` | [v4.2.2](https://github.com/actions/attest/releases/tag/v4.2.2) | `1e69f48acb82d1966a394da916b4c1698aa569d6` |
+| `actions/attest`            | [v4.2.2](https://github.com/actions/attest/releases/tag/v4.2.2)            | `1e69f48acb82d1966a394da916b4c1698aa569d6` |
 
 メンテナンス時、利用者は変更内容を確認してコミットを更新します。ワークフローは可変のメジャーバージョンタグを実行しません。

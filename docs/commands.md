@@ -2,12 +2,12 @@
 
 ## 共通引数
 
-| 引数 | 動作 |
-| --- | --- |
-| `--json` | CLIは成功結果とエラーを1行のJSONとして標準出力へ出力 |
+| 引数                            | 動作                                                                 |
+| ------------------------------- | -------------------------------------------------------------------- |
+| `--json`                        | CLIは成功結果とエラーを1行のJSONとして標準出力へ出力                 |
 | `--claude-config-dir DIRECTORY` | CLIは指定ディレクトリの `.credentials.json` を利用。環境変数より優先 |
-| `--help` | CLIはヘルプを表示 |
-| `--version` | CLIはバージョンを表示 |
+| `--help`                        | CLIはヘルプを表示                                                    |
+| `--version`                     | CLIはバージョンを表示                                                |
 
 通常の成功出力は整形済みJSONです。通常のエラーは標準エラー出力に表示されます。`--json` がある場合、呼び出し側はJSONと終了コードの両方を確認します。
 
@@ -15,15 +15,15 @@
 
 ## 終了コードとエラーコード
 
-| 終了コード | 意味 | 主なエラーコード |
-| --- | --- | --- |
-| `0` | 成功 | — |
-| `1` | その他の失敗、または `ok: false` の部分失敗 | `network_error`、`unexpected_response`、`remote_error`、`permission_denied`、`not_found`、`filesystem_error`、`outside_content_restricted` |
-| `2` | 入力・設定・引数の誤り、またはArtifactの状態による拒否 | `invalid_input`、`invalid_arguments`、`configuration_error`、`type_file_locked`、`capability_not_declared`、`summon_already_answered` |
-| `3` | 認証が必要 | `authentication_required` |
-| `4` | バージョン競合（ArtifactまたはDBの文書）。何も反映していない | `version_conflict` |
-| `5` | 書き込みの結果が不明。反映されたかもしれない | `outcome_unknown` |
-| `6` | サービスが一時的に拒否した、または上限に達したと応答した | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit` |
+| 終了コード | 意味                                                         | 主なエラーコード                                                                                                                           |
+| ---------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `0`        | 成功                                                         | —                                                                                                                                          |
+| `1`        | その他の失敗、または `ok: false` の部分失敗                  | `network_error`、`unexpected_response`、`remote_error`、`permission_denied`、`not_found`、`filesystem_error`、`outside_content_restricted` |
+| `2`        | 入力・設定・引数の誤り、またはArtifactの状態による拒否       | `invalid_input`、`invalid_arguments`、`configuration_error`、`type_file_locked`、`capability_not_declared`、`summon_already_answered`      |
+| `3`        | 認証が必要                                                   | `authentication_required`                                                                                                                  |
+| `4`        | バージョン競合（ArtifactまたはDBの文書）。何も反映していない | `version_conflict`                                                                                                                         |
+| `5`        | 書き込みの結果が不明。反映されたかもしれない                 | `outcome_unknown`                                                                                                                          |
+| `6`        | サービスが一時的に拒否した、または上限に達したと応答した     | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit`                                                                    |
 
 - `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
 - 終了コード6のエラー：サービスが `Retry-After` を返した場合は `retry_after_seconds` を、`plan_limit` の場合は上限の種類を `limit` に出力します。CLIは自動で再試行しません。deploy・共有設定の変更・削除・名前変更・ピン留めといった書き込みの503は、反映されたかを判断できないため、終了コード6ではなく `outcome_unknown` として扱います。
@@ -34,42 +34,42 @@
 
 ## 通信と書き込み
 
-| 操作 | サーバーへの通信 | ローカルへの書き込み | 配信先への変更 |
-| --- | --- | --- | --- |
-| `doctor` | なし | なし | なし |
-| `doctor --online` | 読み取り | なし | なし |
-| `list` / `info` / `history` | 読み取り | なし | なし |
-| `share` | 読み取り | なし | なし |
-| `share --mode MODE --yes` | あり | なし | 閲覧権限の変更 |
-| `share --add/--remove UUID --yes` | あり | なし | 共有するメンバーの変更 |
-| `rename` | あり | なし | タイトルの変更（新しいバージョン） |
-| `comments list` / `profiles` | 読み取り | なし | なし |
-| `comments reply` | あり | なし | Claude名義のコメント |
-| `comments resolve` | あり | なし | スレッドの解決 |
-| `assets list` | 読み取り | なし | なし |
-| `assets get --output FILE` | 読み取り | 新しいファイル1つ | なし |
-| `assets upload` / `assets copy` | あり | なし | アップロード済みデータの追加 |
-| `assets delete --yes` | あり | なし | アップロード済みデータの削除 |
-| `db whoami` / `db get` / `db list` / `db query` | 読み取り | なし | なし |
-| `db set` / `db update` / `db delete` / `db edit` / `db batch` | あり | なし | DBの文書の書き込み |
-| `pin` / `unpin` | あり | なし | サイドバーのピン留め |
-| `init` | なし | 設定 | なし |
-| `types` / `types show` / `types read` / `types instances` | 読み取り | なし | なし |
-| `contract` | 読み取り | なし | なし |
-| `create --dry-run` | なし | なし | なし |
-| `create` | あり | 設定・同期状態 | 新規作成・閲覧権限の設定 |
-| `create --type TYPE --output DIR` | あり | 取得ファイル・設定・同期状態 | 型からの新規作成・閲覧権限の設定 |
-| `pull` | 読み取り | 取得ファイル・設定・同期状態 | なし |
-| `push --dry-run` | なし | なし | なし |
-| `push` | あり | 同期状態 | ファイル一式の置換 |
-| `status` / `diff` | なし | なし | なし |
-| `diff --remote` | 読み取り | なし | なし |
-| `rollback --dry-run` | 読み取り | なし | なし |
-| `rollback` | あり | なし | 過去のファイルを新バージョンとして反映 |
-| `open --print` | なし | なし | なし |
-| `open` | ブラウザが通信 | CLIからはなし | なし |
-| `delete` | あり | なし | Artifactを削除 |
-| `watch` | 変更時に通信 | 更新時に同期状態 | 変更時にファイル一式を置換 |
+| 操作                                                          | サーバーへの通信 | ローカルへの書き込み         | 配信先への変更                         |
+| ------------------------------------------------------------- | ---------------- | ---------------------------- | -------------------------------------- |
+| `doctor`                                                      | なし             | なし                         | なし                                   |
+| `doctor --online`                                             | 読み取り         | なし                         | なし                                   |
+| `list` / `info` / `history`                                   | 読み取り         | なし                         | なし                                   |
+| `share`                                                       | 読み取り         | なし                         | なし                                   |
+| `share --mode MODE --yes`                                     | あり             | なし                         | 閲覧権限の変更                         |
+| `share --add/--remove UUID --yes`                             | あり             | なし                         | 共有するメンバーの変更                 |
+| `rename`                                                      | あり             | なし                         | タイトルの変更（新しいバージョン）     |
+| `comments list` / `profiles`                                  | 読み取り         | なし                         | なし                                   |
+| `comments reply`                                              | あり             | なし                         | Claude名義のコメント                   |
+| `comments resolve`                                            | あり             | なし                         | スレッドの解決                         |
+| `assets list`                                                 | 読み取り         | なし                         | なし                                   |
+| `assets get --output FILE`                                    | 読み取り         | 新しいファイル1つ            | なし                                   |
+| `assets upload` / `assets copy`                               | あり             | なし                         | アップロード済みデータの追加           |
+| `assets delete --yes`                                         | あり             | なし                         | アップロード済みデータの削除           |
+| `db whoami` / `db get` / `db list` / `db query`               | 読み取り         | なし                         | なし                                   |
+| `db set` / `db update` / `db delete` / `db edit` / `db batch` | あり             | なし                         | DBの文書の書き込み                     |
+| `pin` / `unpin`                                               | あり             | なし                         | サイドバーのピン留め                   |
+| `init`                                                        | なし             | 設定                         | なし                                   |
+| `types` / `types show` / `types read` / `types instances`     | 読み取り         | なし                         | なし                                   |
+| `contract`                                                    | 読み取り         | なし                         | なし                                   |
+| `create --dry-run`                                            | なし             | なし                         | なし                                   |
+| `create`                                                      | あり             | 設定・同期状態               | 新規作成・閲覧権限の設定               |
+| `create --type TYPE --output DIR`                             | あり             | 取得ファイル・設定・同期状態 | 型からの新規作成・閲覧権限の設定       |
+| `pull`                                                        | 読み取り         | 取得ファイル・設定・同期状態 | なし                                   |
+| `push --dry-run`                                              | なし             | なし                         | なし                                   |
+| `push`                                                        | あり             | 同期状態                     | ファイル一式の置換                     |
+| `status` / `diff`                                             | なし             | なし                         | なし                                   |
+| `diff --remote`                                               | 読み取り         | なし                         | なし                                   |
+| `rollback --dry-run`                                          | 読み取り         | なし                         | なし                                   |
+| `rollback`                                                    | あり             | なし                         | 過去のファイルを新バージョンとして反映 |
+| `open --print`                                                | なし             | なし                         | なし                                   |
+| `open`                                                        | ブラウザが通信   | CLIからはなし                | なし                                   |
+| `delete`                                                      | あり             | なし                         | Artifactを削除                         |
+| `watch`                                                       | 変更時に通信     | 更新時に同期状態             | 変更時にファイル一式を置換             |
 
 `create` と `push` の `--dry-run` は配信先を確認しません。そのため、試行結果が成功しても認証や更新時の競合については未確認です。
 

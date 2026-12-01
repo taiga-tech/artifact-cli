@@ -8,17 +8,17 @@
 
 CLIは通信先を `https://api.anthropic.com` に固定します。CLIはHTTPSリダイレクトを追跡しません。APIに対するリクエストには、既存アクセストークンのBearer認証と `X-Frame-CP: go` を付けます。
 
-| メソッド | パス | 用途 |
-| --- | --- | --- |
-| `GET` | `/api/frame/frames?limit=N` | 一覧 |
-| `GET` | `/api/frame/{UUID}` | 現在の詳細 |
-| `GET` | `/api/frame/{UUID}?ver=VERSION` | 指定バージョンの詳細 |
-| `POST` | `/api/frame/deploy/direct` | 新規作成・更新 |
-| `GET` | `/api/frame/versions/{UUID}` | バージョン一覧 |
-| `GET` / `PATCH` | `/api/frame/perm/{UUID}` | 閲覧権限の取得・変更 |
-| `DELETE` | `/api/frame/{UUID}` | 削除 |
-| `GET` | `/api/frame/types?q=TEXT` | 型の一覧 |
-| `POST` | `/api/frame/types/{型UUID}/create?idempotency_key=UUID` | 型からの新規作成 |
+| メソッド        | パス                                                    | 用途                 |
+| --------------- | ------------------------------------------------------- | -------------------- |
+| `GET`           | `/api/frame/frames?limit=N`                             | 一覧                 |
+| `GET`           | `/api/frame/{UUID}`                                     | 現在の詳細           |
+| `GET`           | `/api/frame/{UUID}?ver=VERSION`                         | 指定バージョンの詳細 |
+| `POST`          | `/api/frame/deploy/direct`                              | 新規作成・更新       |
+| `GET`           | `/api/frame/versions/{UUID}`                            | バージョン一覧       |
+| `GET` / `PATCH` | `/api/frame/perm/{UUID}`                                | 閲覧権限の取得・変更 |
+| `DELETE`        | `/api/frame/{UUID}`                                     | 削除                 |
+| `GET`           | `/api/frame/types?q=TEXT`                               | 型の一覧             |
+| `POST`          | `/api/frame/types/{型UUID}/create?idempotency_key=UUID` | 型からの新規作成     |
 
 CLIは一覧の全項目を表示し、`source_surface` で絞り込みません。2026-11-30の確認では、`https://claude.ai/artifact/<UUID>` はClaude Codeとチャットの両方で作成したArtifactをブラウザで開けました。CLIはこの形式を全てのArtifact URLの出力に使います。2026-11-30の実アカウント確認では、このAPIはページ送り用のカーソルを返さず、`offset` などのパラメータを無視し、`limit` 以下の全件を返しました。IDはUUIDとして検証します。ブラウザのURLにある22文字前後の短いIDは、UUIDの128ビット値をビットコイン方式のBase58で表したものでした（2026-11-30に2組の短いIDとUUIDで確認）。CLIは短いIDを通信せずにUUIDへ変換します。組織外で書かれた内容を含む共有Artifactの詳細は、`403` と `reason: client_update_required` で拒否されました。CLIは応答本文を表示せず、`reason` だけを読んで `outside_content_restricted` に変換します。バージョン文字列はASCIIの英数字・ハイフン・アンダースコアの1〜128文字に制限します。
 
@@ -164,19 +164,19 @@ CLIはエラー応答の本文を表示しません。本文から読み取る�
 
 いずれも `[a-z][a-z0-9_.-]{0,63}` に一致するものに限ります。あわせて、整数秒の `Retry-After` を読み取ります。
 
-| 応答 | CLIのエラー |
-| --- | --- |
-| `401` | `authentication_required` |
-| `403` と `client_update_required` | `outside_content_restricted` |
-| `403`・`404` と `not_declared` または `capability_disabled` | `capability_not_declared` |
-| `409` と `summon_already_answered` | `summon_already_answered` |
-| `409`（DBの `version_mismatch`） | `version_conflict`（DBの文書の競合として案内） |
-| `409` と `publish_settling` | `publish_settling`（以前の送信は届いており、保存処理中） |
-| `409`（上記以外）、`412` | `version_conflict` |
-| `422` で本文に「belongs to the artifact's type」を含む | `type_file_locked` |
-| `429` と `daily_new`・`daily_pushes`・`rate_limited`・`contract_rollout` | `plan_limit` |
-| `429`（上記以外） | `rate_limited` |
-| `503` | `service_unavailable`（deployでは `outcome_unknown`） |
+| 応答                                                                     | CLIのエラー                                              |
+| ------------------------------------------------------------------------ | -------------------------------------------------------- |
+| `401`                                                                    | `authentication_required`                                |
+| `403` と `client_update_required`                                        | `outside_content_restricted`                             |
+| `403`・`404` と `not_declared` または `capability_disabled`              | `capability_not_declared`                                |
+| `409` と `summon_already_answered`                                       | `summon_already_answered`                                |
+| `409`（DBの `version_mismatch`）                                         | `version_conflict`（DBの文書の競合として案内）           |
+| `409` と `publish_settling`                                              | `publish_settling`（以前の送信は届いており、保存処理中） |
+| `409`（上記以外）、`412`                                                 | `version_conflict`                                       |
+| `422` で本文に「belongs to the artifact's type」を含む                   | `type_file_locked`                                       |
+| `429` と `daily_new`・`daily_pushes`・`rate_limited`・`contract_rollout` | `plan_limit`                                             |
+| `429`（上記以外）                                                        | `rate_limited`                                           |
+| `503`                                                                    | `service_unavailable`（deployでは `outcome_unknown`）    |
 
 終了コードは [commands.md](commands.md#終了コードとエラーコード) を参照してください。
 
