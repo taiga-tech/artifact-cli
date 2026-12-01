@@ -79,11 +79,11 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 
 | メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `POST` | `/api/frame/blob/{id}/agent-list` | `{"limit","after"?}` | — | 未定 | #6 | 形式未検証 | 未 | 未確認 | — |
-| `POST` | `/api/frame/blob/{id}/agent-upload` | ファイルの生データと `Content-Type` | 未確認 | 未定 | #6 | 形式未検証 | 未 | — | 未確認 |
-| `POST` | `/api/frame/blob/{id}/agent-copy` | `{"from","ids"}` | 未確認 | 未定 | #6 | 形式未検証 | 未 | — | 未確認 |
-| `POST` | `/api/frame/blob/{id}/{asset}/agent-delete` | `{}` | 対象を明示したときだけ | 未定 | #6 | 形式未検証 | 未 | — | 未確認 |
-| `GET` | 配信先 `/_f/{ver}/_blob/{asset}?__frame_t=…` | OAuthは送らない | — | 未定 | #6 | 形式未検証 | 未 | 未確認 | — |
+| `POST` | `/api/frame/blob/{id}/agent-list` | `{"limit","after"?}` → `assets`、`usage`、`next`。`assets` を宣言していないと `403 capability_disabled` | — | `assets list` | #6 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
+| `POST` | `/api/frame/blob/{id}/agent-upload` | ファイルの生データと `Content-Type` → `opaque_id`、`url`、`size_bytes`、`content_type`、`sha256`。SVGは書き換えられる | 再送しない。失敗時は `outcome_unknown`（`assets list` で確認） | `assets upload` | #6 | 実機 2026-12-02 | 済 | — | 2026-12-02（検証用Artifactのみ） |
+| `POST` | `/api/frame/blob/{id}/agent-copy` | `{"from","ids"}`（1〜10件）→ `assets`（`from_id` と新しい `opaque_id`） | 失敗時は `outcome_unknown` | `assets copy` | #6 | 実機 2026-12-02 | 済 | — | 2026-12-02（検証用Artifactのみ） |
+| `POST` | `/api/frame/blob/{id}/{asset}/agent-delete` | `{}` → `deleted` | 対象と `--yes` を明示したときだけ。失敗時は `outcome_unknown` | `assets delete` | #6 | 実機 2026-12-02 | 済 | — | 2026-12-02（検証用Artifactのみ） |
+| `GET` | 配信先 `/_f/{ver}/_blob/{asset}?__frame_t=…` | OAuthは送らない。一覧のサイズとSHA-256で検証する | — | `assets get` | #6 | 実機 2026-12-02 | 済 | 2026-12-02（検証用Artifactのみ） | — |
 
 ### DB（#7）
 
@@ -124,7 +124,8 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 | `artifacts.rs` | ページ送り付きの一覧、アクセス状態、名前変更、ピン留め |
 | `contract.rs` | 実行環境の仕様、説明文、型定義 |
 | `comments.rs` | コメントスレッド、返信、解決、プロフィール |
+| `blobs.rs` | アップロード済みデータの一覧・追加・取得・削除・コピー |
 | `types.rs`、`snapshot.rs` | 型の一覧・作成・詳細・ファイル・インスタンス、ファイル取得 |
-| （予定）`blobs.rs`、`db.rs`、`staging.rs` | #6〜#9 |
+| （予定）`db.rs`、`staging.rs` | #7〜#9 |
 
 ファイルは約300行を目安にします。応答の型はAPIごとに定義し、DBの文書など中身を決められないデータだけをJSONのまま扱います。

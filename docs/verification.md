@@ -124,6 +124,19 @@ RustSecデータベースの参照コミットは `ea5dfbd1213db9152043a034f2838
 4. 同じ `--id` で再実行し、`replayed: true` を確かめる。
 5. 検証用Artifactを削除する。
 
+## 2026年12月2日：#6 アップロード済みデータ
+
+`mise run check` は成功しました（テスト156件）。
+
+| 手順 | 結果 |
+| --- | --- |
+| 既存のArtifact8件で `assets list` | 5件は一覧と `usage` を返した。`assets` を宣言していない3件は `403 capability_disabled` を返した（`capability_not_declared` に分類を追加した） |
+| 検証用Artifact（`--capability assets`）に png と svg を `assets upload` | png は同じ `sha256` で保存された。svg は書き換えられて `sha256` が変わり、修正前のCLIは成功を失敗と表示した（SVGは `sanitized: true` として扱うよう修正した） |
+| `assets get --output` | png は元のファイルとバイト単位で一致した。svg は一覧の `sha256` と一致した |
+| もう1つの検証用Artifactへ `assets copy` | 新しいIDで `from_id` 付きのデータができた |
+| `assets delete --yes`（svg 2件） | 両方 `deleted: true` になり、一覧から消えた |
+| 検証用Artifact2つを `delete --yes` | どちらも削除後、`info` は `404` を返した |
+
 ## ソースコードの検査
 
 利用者は `Cargo.toml` と `mise.toml` があるディレクトリで次のコマンドを実行できます。

@@ -1,0 +1,227 @@
+//! `assets list|upload|get|delete|copy`.
+use super::{target, Context};
+use crate::api::{validate_asset_id, MAX_ASSET_BYTES};
+use crate::cli::AssetAction;
+use crate::error::{Error, Result};
+use serde_json::{json, Value};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+const MAX_SVG_BYTES: u64 = 2 * 1024 * 1024;
+
+pub(super) async fn run(context: &Context, action: AssetAction) -> Result<Value> {
+    match action {
+        AssetAction::List { target: input } => {
+            context.client()?.list_assets(&target(Some(&input))?).await
+        }
+        AssetAction::Upload {
+            target: input,
+            files,
+            content_type,
+        } => upload(context, &input, &files, content_type.as_deref()).await,
+        AssetAction::Get {
+            target: input,
+            asset,
+            output,
+        } => get(context, &input, &asset, &output).await,
+        AssetAction::Delete {
+            target: input,
+            assets,
+            yes: _,
+        } => delete(context, &input, &assets).await,
+        AssetAction::Copy {
+            target: input,
+            from,
+            assets,
+        } => {
+            let id = target(Some(&input))?;
+            context.client()?.copy_assets(&id, &from, &assets).await
+        }
+    }
+}
+
+/// The content type for an upload, from `--type` or the file extension.
+pub(super) fn content_type(path: &Path, explicit: Option<&str>) -> Result<String> {
+    if let Some(explicit) = explicit {
+        let valid = explicit.len() <= 100
+            && explicit
+                .split_once('/')
+                .is_some_and(|(a, b)| !a.is_empty() && !b.is_empty())
+            && explicit
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"/.+-".contains(&b));
+        if !valid {
+            return Err(Error::Validation("Invalid --type content type".into()));
+        }
+        return Ok(explicit.to_ascii_lowercase());
+    }
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let known = match extension.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "mp4" => "video/mp4",
+        "webm" => "video/webm",
+        "pdf" => "application/pdf",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "csv" => "text/csv",
+        "md" | "markdown" => "text/markdown",
+        "json" => "application/json",
+        "txt" => "text/plain",
+        "css" => "text/css",
+        "js" | "mjs" | "cjs" => "text/javascript",
+        _ => {
+            return Err(Error::Validation(format!(
+                "{}: unknown file type for the asset store; pass --type",
+                path.display()
+            )))
+        }
+    };
+    Ok(known.to_owned())
+}
+
+/// Check a file before anything is sent: a regular file (not a symlink) of an
+/// accepted size.
+pub(super) fn check_file(path: &Path, content_type: &str) -> Result<u64> {
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|_| Error::Validation(format!("{}: no such file", path.display())))?;
+    if !metadata.file_type().is_file() {
+        return Err(Error::Validation(format!(
+            "{}: not a regular file (symlinks and directories are refused)",
+            path.display()
+        )));
+    }
+    let limit = if content_type == "image/svg+xml" {
+        MAX_SVG_BYTES
+    } else {
+        MAX_ASSET_BYTES as u64
+    };
+    if metadata.len() == 0 || metadata.len() > limit {
+        return Err(Error::Validation(format!(
+            "{}: an asset must be 1 byte to {} MiB",
+            path.display(),
+            limit >> 20
+        )));
+    }
+    Ok(metadata.len())
+}
+
+async fn upload(
+    context: &Context,
+    input: &str,
+    files: &[PathBuf],
+    explicit: Option<&str>,
+) -> Result<Value> {
+    let id = target(Some(input))?;
+    let mut checked = Vec::new();
+    for path in files {
+        let kind = content_type(path, explicit)?;
+        let size = check_file(path, &kind)?;
+        checked.push((path, kind, size));
+    }
+    let client = context.client()?;
+    let mut uploaded = Vec::new();
+    for (path, kind, size) in checked {
+        let bytes = fs::read(path)?;
+        if bytes.len() as u64 != size {
+            return Err(Error::Validation(format!(
+                "{}: changed while uploading",
+                path.display()
+            )));
+        }
+        match client.upload_asset(&id, bytes, &kind).await {
+            Ok(mut asset) => {
+                asset["file"] = json!(path);
+                uploaded.push(asset);
+            }
+            Err(error) if !uploaded.is_empty() => {
+                return Ok(json!({
+                    "ok": false, "artifact_id": id, "uploaded": uploaded,
+                    "failed_file": path, "error": error.as_json()["error"],
+                }))
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(json!({"artifact_id": id, "uploaded": uploaded}))
+}
+
+async fn get(context: &Context, input: &str, asset: &str, output: &Path) -> Result<Value> {
+    validate_asset_id(asset)?;
+    if fs::symlink_metadata(output).is_ok() {
+        return Err(Error::Validation(
+            "The output file already exists. Choose a new path.".into(),
+        ));
+    }
+    let parent = output
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    if !parent.is_dir() {
+        return Err(Error::Validation(
+            "The output parent must be an existing directory.".into(),
+        ));
+    }
+    let id = target(Some(input))?;
+    let client = context.client()?;
+    let list = client.list_assets(&id).await?;
+    let entry = list["assets"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|a| a["asset_id"] == json!(asset))
+        .ok_or_else(|| Error::Validation("No asset with that ID on this artifact".into()))?;
+    let (Some(size), Some(sha256)) = (entry["size_bytes"].as_u64(), entry["sha256"].as_str())
+    else {
+        return Err(Error::Protocol(
+            "The asset listing has no size or sha256 to check the download against".into(),
+        ));
+    };
+    let bytes = client.fetch_asset(&id, asset, size, sha256).await?;
+    // create_new refuses an existing path, including a symlink planted since the check.
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(output)?;
+    if let Err(error) = file.write_all(&bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(output);
+        return Err(error.into());
+    }
+    Ok(json!({
+        "artifact_id": id, "asset_id": asset, "output": output,
+        "size_bytes": size, "sha256": sha256, "verified": true,
+    }))
+}
+
+async fn delete(context: &Context, input: &str, assets: &[String]) -> Result<Value> {
+    for asset in assets {
+        validate_asset_id(asset)?;
+    }
+    let id = target(Some(input))?;
+    let client = context.client()?;
+    let mut results = Vec::new();
+    for asset in assets {
+        match client.delete_asset(&id, asset).await {
+            Ok(deleted) => results.push(json!({"asset_id": asset, "deleted": deleted})),
+            Err(error) if !results.is_empty() => {
+                return Ok(json!({
+                    "ok": false, "artifact_id": id, "results": results,
+                    "failed_asset": asset, "error": error.as_json()["error"],
+                }))
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(json!({"artifact_id": id, "results": results}))
+}

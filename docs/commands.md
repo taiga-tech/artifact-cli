@@ -28,7 +28,7 @@
 - `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
 - 終了コード6のエラー：サービスが `Retry-After` を返した場合は `retry_after_seconds` を、`plan_limit` の場合は上限の種類を `limit` に出力します。CLIは自動で再試行しません。deploy・共有設定の変更・削除・名前変更・ピン留めといった書き込みの503は、反映されたかを判断できないため、終了コード6ではなく `outcome_unknown` として扱います。
 - `type_file_locked`：型が管理するファイルを変更しようとしてサービスに拒否されました。Artifact自身のファイルだけを変更してください。
-- `capability_not_declared`：その操作に必要な機能（例：`profiles` には `user`）を、公開中のバージョンが宣言していません。`push --capability` で宣言してから再実行します。
+- `capability_not_declared`：その操作に必要な機能（例：`profiles` には `user`、`assets` には `assets`）を、公開中のバージョンが宣言していません。`push --capability` で宣言してから再実行します。
 - `summon_already_answered`：そのスレッドへの依頼には、すでにClaudeが返信しています。もう一度返信するには、ページで「Send to Claude」を押してもらう必要があります。
 - CLIはエラー応答の本文を表示しません。読み取るのは、機械で判定できる短いコードと `Retry-After` だけです。
 
@@ -46,6 +46,10 @@
 | `comments list` / `profiles` | 読み取り | なし | なし |
 | `comments reply` | あり | なし | Claude名義のコメント |
 | `comments resolve` | あり | なし | スレッドの解決 |
+| `assets list` | 読み取り | なし | なし |
+| `assets get --output FILE` | 読み取り | 新しいファイル1つ | なし |
+| `assets upload` / `assets copy` | あり | なし | アップロード済みデータの追加 |
+| `assets delete --yes` | あり | なし | アップロード済みデータの削除 |
 | `pin` / `unpin` | あり | なし | サイドバーのピン留め |
 | `init` | なし | 設定 | なし |
 | `types` / `types show` / `types read` / `types instances` | 読み取り | なし | なし |
@@ -403,6 +407,35 @@ artifact profiles "$ARTIFACT_ID" u_xxx u_yyy
 
 - サービスが知らないIDは、結果に含まれません。
 - 公開中のバージョンが `user` を宣言していない場合は、`capability_not_declared` になります。
+
+## アップロード済みデータ
+
+```bash
+artifact assets list "$ARTIFACT_ID"
+artifact assets upload "$ARTIFACT_ID" logo.png chart.svg
+artifact assets upload "$ARTIFACT_ID" data.bin --type application/octet-stream
+artifact assets get "$ARTIFACT_ID" "$ASSET_ID" --output ./logo.png
+artifact assets copy "$ARTIFACT_ID" --from "$OTHER_ARTIFACT_ID" "$ASSET_ID"
+artifact assets delete "$ARTIFACT_ID" "$ASSET_ID" --yes
+```
+
+アップロード済みデータは、ページがアップロードしたり、IDで参照したりするファイルです。`push` で送る配信ファイルとは別の場所に保存されます。`pull`、`push`、`rollback` はアップロード済みデータを扱いません。ページから使うには、`assets` 機能の宣言が必要です（`--capability assets`）。宣言していないArtifactでは、どの操作も `capability_not_declared` になります。アセットIDは32文字の16進数です。
+
+- `list`：すべてのデータ（`asset_id`、`url`、`size_bytes`、`content_type`、`sha256`、`created_at`）と、使用量 `usage`（`files`、`max_files`、`bytes`、`max_bytes`）を返します。
+- `upload`：ファイルを追加します。
+  - 送れるのは、シンボリックリンクではない通常のファイルで、1バイト以上20 MiB以下です（SVGは2 MiB以下）。
+  - 種類は拡張子から決めます。対応する拡張子は png・jpg・gif・webp・svg・mp4・webm・pdf・woff2・woff・ttf・otf・csv・md・json・txt・css・js です。それ以外は `--type` で指定します。
+  - CLIは、送る前にすべてのファイルを確かめます。
+  - 保存された `sha256` は、送ったデータと照合します。ただしSVGはサービスが安全な形に書き換えるため、照合しません。その場合は `sanitized: true` を返します。
+  - 途中で失敗した場合は、`ok: false` と、それまでに追加したもの（`uploaded`）を返します。
+- `get`：データを `--output` の新しいファイルに保存します。
+  - 既存のファイルやシンボリックリンクには書き込みません。
+  - 取得には、管理APIの認証情報ではなく、ファイル取得用のトークンを使います。
+  - 一覧のサイズと `sha256` で照合し、一致しなければ書き込みません。
+- `copy`：別のArtifactから1〜10件をコピーします。コピーしたデータには新しいIDが付きます。
+- `delete`：データを完全に削除します。`--yes` が必要です。途中で失敗した場合は、`ok: false` とそれまでの結果を返します。
+
+追加・コピー・削除の結果が分からないとき（`outcome_unknown`）は、送り直さずに `assets list` で確かめます。追加をそのまま送り直すと、同じデータが二重に登録されることがあります。
 
 ## 表示と削除
 
