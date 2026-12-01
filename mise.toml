@@ -11,9 +11,14 @@ run = "cargo test --locked"
 
 [tasks.check]
 description = "Check formatting, lints and tests"
-run = ["cargo fmt --all -- --check", "cargo clippy --locked --all-targets -- -D warnings", "cargo test --locked"]
+depends = ["format"]
+run = [
+  "cargo fmt --all -- --check",
+  "cargo clippy --locked --all-targets -- -D warnings",
+  "cargo test --locked",
+]
 
-[tasks."fmt:markdown"]
+[tasks."format"]
 description = "Format Markdown files (pass --check to check without writing)"
 tools = { "aqua:oxc-project/oxc/oxfmt" = "0.80.0" }
 run = "oxfmt '**/*.{md,markdown}'"
