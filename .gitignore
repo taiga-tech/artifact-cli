@@ -5,3 +5,5 @@
 /.credentials.json
 /.env
 /test-results/
+/tasks/*
+.claude/plans/*
