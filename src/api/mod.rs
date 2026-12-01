@@ -1,6 +1,7 @@
 //! Frame protocol adapter. The production origins are fixed and redirects are disabled.
 
 mod artifacts;
+mod contract;
 mod control;
 mod deploy;
 mod limits;
@@ -19,6 +20,8 @@ mod types;
 #[cfg(test)]
 mod tests_artifacts;
 #[cfg(test)]
+mod tests_contract;
+#[cfg(test)]
 mod tests_control;
 #[cfg(test)]
 mod tests_deploy;
@@ -28,6 +31,7 @@ mod tests_snapshot;
 mod tests_types;
 
 pub use artifacts::{ListOptions, Scope};
+pub use contract::{validate_capability_name, validate_contract_version};
 pub use deploy::Attempt;
 pub use models::{ArtifactMetadata, Deployment, RemoteAsset, Snapshot};
 pub use sharing_change::{Access, MemberChange};
@@ -92,13 +96,13 @@ impl ApiClient {
         })
     }
 
-    async fn request(
+    async fn request_bytes(
         &self,
         method: Method,
         path: &str,
         body: Option<&Value>,
         extra: HeaderMap,
-    ) -> Result<Value> {
+    ) -> Result<Vec<u8>> {
         let url = self
             .base
             .join(path)
@@ -111,7 +115,29 @@ impl ApiClient {
         if !response.status().is_success() {
             return Err(response::error_for(response).await);
         }
-        let bytes = read_limited(response, MAX_BYTES).await?;
+        read_limited(response, MAX_BYTES).await
+    }
+
+    /// A GET whose answer is text (a guide or TypeScript definitions). A JSON
+    /// string answer is accepted as well.
+    async fn request_text(&self, path: &str) -> Result<String> {
+        let bytes = self
+            .request_bytes(Method::GET, path, None, HeaderMap::new())
+            .await?;
+        if let Ok(Value::String(text)) = serde_json::from_slice::<Value>(&bytes) {
+            return Ok(text);
+        }
+        String::from_utf8(bytes).map_err(|_| Error::Protocol("API returned invalid text".into()))
+    }
+
+    async fn request(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<&Value>,
+        extra: HeaderMap,
+    ) -> Result<Value> {
+        let bytes = self.request_bytes(method, path, body, extra).await?;
         if bytes.is_empty() {
             return Ok(Value::Null);
         }

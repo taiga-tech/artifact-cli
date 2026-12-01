@@ -51,6 +51,7 @@ fn push_options(directory: &TempDir) -> publish::PushOptions {
         base_version: None,
         dry_run: false,
         resend_attempt: None,
+        declaration: None,
     }
 }
 
@@ -90,6 +91,7 @@ async fn failed_local_state_save_retains_successful_remote_creation_without_retr
         Some("Example".into()),
         None,
         false,
+        None,
     )
     .await
     .unwrap();

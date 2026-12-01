@@ -1,9 +1,11 @@
+use super::declare::Declaration;
+use super::payload::{payload, preview, record_saved};
 use super::typed::exclude_type_files;
 use super::Context;
 use crate::api::{artifact_id, validate_version, Attempt};
 use crate::config::{Project, State};
 use crate::error::{Error, Result};
-use crate::files::{collect, Bundle, MAX_BYTES, MAX_FILES};
+use crate::files::collect;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -17,6 +19,8 @@ pub(super) struct PushOptions {
     pub dry_run: bool,
     /// Resend this attempt (whose outcome was unknown) instead of starting a new one.
     pub resend_attempt: Option<String>,
+    /// Capabilities to declare; `None` keeps the stored declaration.
+    pub declaration: Option<Declaration>,
 }
 
 pub(super) async fn create(
@@ -25,6 +29,7 @@ pub(super) async fn create(
     title: Option<String>,
     label: Option<String>,
     dry_run: bool,
+    declaration: Option<Declaration>,
 ) -> Result<Value> {
     let bundle = collect(source)?;
     let title = title.unwrap_or_else(|| {
@@ -43,11 +48,19 @@ pub(super) async fn create(
     if !dry_run {
         project.ensure_new()?;
     }
-    let body = payload(&bundle, &title, "*", None, None, label.as_deref())?;
+    let mut body = payload(&bundle, &title, "*", None, None, label.as_deref())?;
     if dry_run {
-        return preview(&bundle, &body, "create");
+        let mut result = preview(&bundle, &body, "create")?;
+        if let Some(declaration) = &declaration {
+            result["declaration"] = declaration.preview();
+        }
+        return Ok(result);
     }
     let client = context.client()?;
+    let declared = match &declaration {
+        Some(declaration) => Some(declaration.apply(&client, None, &mut body).await?),
+        None => None,
+    };
     let deployed = client.deploy(&body, &Attempt::new()).await?;
     project.config.artifact = deployed.artifact_id.clone();
     let state = State::new(&project.config, deployed.version.clone(), bundle.sha256);
@@ -56,6 +69,9 @@ pub(super) async fn create(
     let mut result = serde_json::to_value(&deployed)
         .map_err(|_| Error::Protocol("Cannot encode deployment result".into()))?;
     record_saved(&mut result, saved);
+    if let Some(declared) = declared {
+        result["declaration"] = declared;
+    }
     result["remote_created"] = json!(true);
     result["files"] = json!(bundle.manifest.len());
     match client.ensure_private(&deployed.artifact_id).await {
@@ -159,6 +175,9 @@ pub(super) async fn push_checked(
         result["type_files_excluded"] = json!(excluded);
         result["requires_base_version"] = json!(base.is_none());
         result["remote_checked"] = json!(false);
+        if let Some(declaration) = &options.declaration {
+            result["declaration"] = declaration.preview();
+        }
         return Ok(result);
     }
     let base = base.ok_or_else(|| Error::Config("No saved base version. Inspect artifact info, then provide --base-version <version> for the first push.".into()))?;
@@ -185,7 +204,7 @@ pub(super) async fn push_checked(
         .or(current.title)
         .or(configured_title)
         .unwrap_or_else(|| "Artifact".into());
-    let body = payload(
+    let mut body = payload(
         &upload,
         &title,
         current.favicon.as_deref().unwrap_or("*"),
@@ -193,6 +212,10 @@ pub(super) async fn push_checked(
         Some(&base),
         options.label.as_deref(),
     )?;
+    let declared = match &options.declaration {
+        Some(declaration) => Some(declaration.apply(&client, Some(&id), &mut body).await?),
+        None => None,
+    };
     let deployed = client.deploy(&body, &attempt).await?;
     // A replay answers with the version the first send created. Adopt it as the
     // local baseline only if it holds exactly the files this push sent.
@@ -206,6 +229,9 @@ pub(super) async fn push_checked(
     result["files"] = json!(upload.manifest.len());
     result["type_files_excluded"] = json!(excluded);
     result["base_version"] = json!(base);
+    if let Some(declared) = declared {
+        result["declaration"] = declared;
+    }
     if !replay_matches {
         result["ok"] = json!(false);
         result["local_state_saved"] = json!(false);
@@ -225,74 +251,4 @@ pub(super) async fn push_checked(
         result["message"] = json!("Artifact updated. No project configuration was present; use the returned version as --base-version next time.");
     }
     Ok(result)
-}
-
-pub(super) fn payload(
-    bundle: &Bundle,
-    title: &str,
-    favicon: &str,
-    id: Option<&str>,
-    base: Option<&str>,
-    label: Option<&str>,
-) -> Result<Value> {
-    validate_label(title, "title", 256)?;
-    validate_label(favicon, "favicon", 64)?;
-    if let Some(label) = label {
-        validate_label(label, "label", 256)?;
-    }
-    if bundle.manifest.len() > MAX_FILES {
-        return Err(Error::Validation(
-            "One upload may contain at most 256 files".into(),
-        ));
-    }
-    let mut body =
-        json!({"title":title,"favicon":favicon,"manifest":bundle.manifest,"mode":"replace"});
-    if let Some(id) = id {
-        body["slug"] = json!(artifact_id(id)?);
-    }
-    if let Some(base) = base {
-        validate_version(base)?;
-        body["baseVersion"] = json!(base);
-    }
-    if let Some(label) = label {
-        body["label"] = json!(label);
-    }
-    let size = serde_json::to_vec(&body)
-        .map_err(|_| Error::Validation("Cannot encode upload".into()))?
-        .len();
-    if size > MAX_BYTES {
-        return Err(Error::Validation(
-            "The complete encoded upload exceeds 16 MiB".into(),
-        ));
-    }
-    Ok(body)
-}
-
-pub(super) fn validate_label(text: &str, name: &str, max: usize) -> Result<()> {
-    if text.trim().is_empty() || text.chars().count() > max || text.chars().any(char::is_control) {
-        return Err(Error::Validation(format!(
-            "The {name} must contain 1–{max} characters without control characters"
-        )));
-    }
-    Ok(())
-}
-
-pub(super) fn preview(bundle: &Bundle, body: &Value, operation: &str) -> Result<Value> {
-    Ok(
-        json!({"dry_run":true,"operation":operation,"artifact_id":body.get("slug"),"base_version":body.get("baseVersion"),
-        "files":bundle.manifest.len(),"raw_bytes":bundle.raw_bytes,
-        "encoded_bytes":serde_json::to_vec(body).map_err(|_| Error::Validation("Cannot encode upload".into()))?.len(),
-        "paths":bundle.manifest.keys().collect::<Vec<_>>(),"sha256":bundle.sha256,"remote_written":false}),
-    )
-}
-
-fn record_saved(result: &mut Value, saved: Result<()>) {
-    result["local_state_saved"] = json!(saved.is_ok());
-    if let Err(error) = saved {
-        result["ok"] = json!(false);
-        result["remote_written"] = json!(true);
-        result["error"] = json!({"code":"local_metadata_write_failed","message":error.to_string()});
-        result["local_state_error"] = json!(error.to_string());
-        result["message"] = json!("The remote write succeeded but local metadata could not be saved. Keep artifact_id and version. Do not repeat create.");
-    }
 }

@@ -1,5 +1,5 @@
 //! `create --type`: create an artifact from an artifact type, then pull it.
-use super::{publish, read, Context};
+use super::{payload, read, Context};
 use crate::api::{artifact_id, ApiClient};
 use crate::error::{Error, Result};
 use serde_json::{json, Value};
@@ -20,7 +20,7 @@ pub(super) async fn create(
             .unwrap_or("Artifact")
             .to_owned()
     });
-    publish::validate_label(&title, "title", 256)?;
+    payload::validate_label(&title, "title", 256)?;
     // Refuse an unusable destination before anything is created remotely.
     if std::fs::symlink_metadata(output).is_ok() {
         return Err(Error::Validation(
@@ -84,7 +84,7 @@ pub(super) async fn create(
 }
 
 /// Match a type name against the catalog. Exact (case-insensitive) and unique only.
-async fn resolve(client: &ApiClient, name: &str) -> Result<String> {
+pub(super) async fn resolve(client: &ApiClient, name: &str) -> Result<String> {
     let catalog = client.types(None).await?;
     let entries = catalog["types"].as_array().cloned().unwrap_or_default();
     let matches: Vec<_> = entries

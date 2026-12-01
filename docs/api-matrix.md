@@ -59,12 +59,12 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `GET` | `/api/frame/types[?q=TEXT]` | — | — | `types` | 既存 | 実機 2026-11-30 | 済 | 2026-11-30 | — |
 | `POST` | `/api/frame/types/{type}/create?idempotency_key=K` | `{"target_type_version":null,"title"}` | 同じキーで送ると `replayed`。CLIは自動で再送しない | `create --type` | 既存 | 実機 2026-11-30 | 済 | — | 2026-11-30 |
-| `GET` | `/api/frame/types/{type}` | 詳細 | — | 未定 | #4 | 形式未検証 | 未 | 未確認 | — |
-| `GET` | `/api/frame/types/{type}/files/{path}` | 付属ファイル | — | 未定 | #4 | 形式未検証 | 未 | 未確認 | — |
-| `GET` | `/api/frame/types/{type}/instances` | `limit`、`rel=mine\|shared` | — | 未定 | #4 | 形式未検証 | 未 | 未確認 | — |
-| `GET` | `/api/frame/contract/{latest\|version}[/prompt]` | 実行環境の仕様、作成者向けガイド | — | 未定 | #4 | 形式未検証 | 未 | 未確認 | — |
-| `GET` | `/api/frame/contract/{version}/{claude\|capability}.d.ts` | TypeScriptの型定義 | — | 未定 | #4 | 形式未検証 | 未 | 未確認 | — |
-| （deployの項目） | `contract`、`capabilities` | `capabilities` には `contract` が必要。送らなければ保存済みの宣言を維持し、`{}` を送ると消える | 利用者が明示したときだけ送る | 未定 | #4 | 形式未検証 | 未 | — | 未確認 |
+| `GET` | `/api/frame/types/{type}` | 詳細。`title`、`description`、`url`、`release.version`、`files`（`path`・`size`・`content_type`） | — | `types show` | #4 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
+| `GET` | `/api/frame/types/{type}/files/{path}` | 付属ファイル。`text`、`truncated`、`chars`、`size_bytes` | — | `types read` | #4 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
+| `GET` | `/api/frame/types/{type}/instances` | `limit`、`rel=mine\|shared` → `instances`（`slug`、`rel`、`title`、`created_at`、`published_at`） | — | `types instances` | #4 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
+| `GET` | `/api/frame/contract/{latest\|version}[/prompt]` | `version`、`capabilities`、`core`、`claude`。`/prompt` は本文のテキスト | — | `contract`、`contract --prompt` | #4 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
+| `GET` | `/api/frame/contract/{version}/{claude\|capability}.d.ts` | TypeScriptの型定義（テキスト） | — | `contract --defs` | #4 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
+| （deployの項目） | `contract`、`capabilities` | 送らなければ保存済みの宣言を維持し、`{}` を送ると消える | 利用者が明示したときだけ送る | `create`・`push` の `--capability`、`--clear-capabilities`、`--contract` | #4 | 実機 2026-12-02 | 済 | — | 2026-12-02（検証用Artifactのみ） |
 
 ### コメントと利用者情報（#5）
 
@@ -121,7 +121,8 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 | `control.rs` | ページ送りのない一覧、詳細、履歴、削除 |
 | `sharing.rs`、`sharing_change.rs` | 共有設定の取得・変更、メンバー変更の計算 |
 | `artifacts.rs` | ページ送り付きの一覧、アクセス状態、名前変更、ピン留め |
-| `types.rs`、`snapshot.rs` | 型、ファイル取得 |
-| （予定）`contract.rs`、`comments.rs`、`profiles.rs`、`blobs.rs`、`db.rs`、`staging.rs` | #4〜#9 |
+| `contract.rs` | 実行環境の仕様、説明文、型定義 |
+| `types.rs`、`snapshot.rs` | 型の一覧・作成・詳細・ファイル・インスタンス、ファイル取得 |
+| （予定）`comments.rs`、`profiles.rs`、`blobs.rs`、`db.rs`、`staging.rs` | #5〜#9 |
 
 ファイルは約300行を目安にします。応答の型はAPIごとに定義し、DBの文書など中身を決められないデータだけをJSONのまま扱います。

@@ -1,4 +1,4 @@
-use super::{local, publish, target, typed, Context};
+use super::{local, payload, target, typed, Context};
 use crate::api::validate_version;
 use crate::config::{compare_hashes, Project};
 use crate::error::{Error, Result};
@@ -70,7 +70,7 @@ pub(super) async fn rollback(
         .map(|path| (path, None))
         .collect();
     let (bundle, excluded) = typed::exclude_type_files(&restored, &type_files)?;
-    let body = publish::payload(
+    let body = payload::payload(
         &bundle,
         snapshot.metadata.title.as_deref().unwrap_or("Artifact"),
         snapshot.metadata.favicon.as_deref().unwrap_or("*"),
@@ -79,7 +79,7 @@ pub(super) async fn rollback(
         label.as_deref(),
     )?;
     if dry_run {
-        let mut result = publish::preview(&bundle, &body, "rollback")?;
+        let mut result = payload::preview(&bundle, &body, "rollback")?;
         result["type_files_excluded"] = json!(excluded);
         result["restored_from"] = json!(version);
         result["remote_read"] = json!(true);

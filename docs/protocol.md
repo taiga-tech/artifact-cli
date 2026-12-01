@@ -86,6 +86,29 @@ CLIはdeployのたびに、新しいUUIDを `attempt_id` として付けます�
 - メンバーの変更では、CLIは `read`・`viewers`・`commenters` を計算し、`If-Match` を付けてPATCHします。他の人のアカウントUUIDが必要なため、このPATCHは実環境で確認していません。
 - 共有設定の変更、削除、名前変更、ピン留めで通信断・408・5xxが起きた場合、CLIは結果不明（`outcome_unknown`）として扱います。
 
+## 型の詳細と実行環境の仕様
+
+2026-12-02に実アカウントで確認しました。読み取りは既存の型で行いました。書き込みは、検証用に作って最後に削除したArtifactで行いました。
+
+- `GET /api/frame/types/{型UUID}` は次の項目を返しました。CLIは、ほかの項目と安全でないパスのファイルを出力しません。
+  - `title`、`description`
+  - `url`（`https://claude.ai/artifact/<短いID>`）
+  - `release.version`
+  - `files`（`path`、`size`、`content_type`）
+- `GET /api/frame/types/{型UUID}/files/{パス}` は `text`、`truncated`、`chars`、`size_bytes` を返しました。CLIはパスを検証し、区切りごとにパーセントエンコードします。
+- `GET /api/frame/types/{型UUID}/instances?limit=N&rel=mine|shared` は `instances` を返しました。各項目は `slug`、`rel`、`title`、`created_at`、`published_at` を持ちます。
+- `GET /api/frame/contract/latest` は次の項目を返しました。
+  - `version`（確認時は `0.2.99`）
+  - `capabilities`（機能名の配列）
+  - `core`
+  - `claude`
+- `/api/frame/contract/{version}/prompt` と `/api/frame/contract/{version}/{名前}.d.ts` は、JSONではなくテキストを返しました。CLIは、JSONの文字列で返った場合も受け付けます。`latest` を解決した後は、具体的なバージョンで取得します。
+- deployの `contract` と `capabilities` について、次のことを確かめました。
+  - 機能を宣言してから、宣言を送らずにpushしても、宣言は維持されました。
+  - `capabilities: {}` を送ると、宣言は消えました。消えた後の `/api/frame/read/{id}` は、`capabilities` を返しませんでした。
+  - `capabilities` は既存の宣言に足されるのではなく、置き換わりました。`db`・`user` を宣言したArtifactに `{"db":{}}` を送ると、`user` が外れました。
+  - `contract` だけを送った場合、宣言は変わりませんでした。
+
 ## エラー応答の分類
 
 CLIはエラー応答の本文を表示しません。本文から読み取るのは、次の短いコードだけです。
