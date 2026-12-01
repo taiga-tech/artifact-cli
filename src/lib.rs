@@ -1,6 +1,7 @@
 pub mod api;
 pub mod auth;
 pub mod cli;
+pub mod cli_actions;
 pub mod commands;
 pub mod config;
 pub mod error;

@@ -1,6 +1,9 @@
 mod assets_cmd;
 mod comments_cmd;
 mod create_type;
+mod db_cmd;
+mod db_input;
+mod db_read;
 mod declare;
 mod local;
 mod manage;
@@ -14,6 +17,8 @@ mod tests_assets_cmd;
 mod tests_comments_cmd;
 #[cfg(test)]
 mod tests_create_type;
+#[cfg(test)]
+mod tests_db_cmd;
 #[cfg(test)]
 mod tests_declare;
 #[cfg(test)]
@@ -151,6 +156,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
             };
             manage::share(&context, input.as_deref(), options).await
         }
+        Command::Db { action } => db_cmd::run(&context, action).await,
         Command::Assets { action } => assets_cmd::run(&context, action).await,
         Command::Comments { action } => comments_cmd::run(&context, action).await,
         Command::Profiles { target: input, ids } => {

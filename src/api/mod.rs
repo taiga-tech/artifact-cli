@@ -5,6 +5,7 @@ mod blobs;
 mod comments;
 mod contract;
 mod control;
+mod db;
 mod deploy;
 mod limits;
 mod models;
@@ -31,6 +32,8 @@ mod tests_contract;
 #[cfg(test)]
 mod tests_control;
 #[cfg(test)]
+mod tests_db;
+#[cfg(test)]
 mod tests_deploy;
 #[cfg(test)]
 mod tests_snapshot;
@@ -41,6 +44,7 @@ pub use artifacts::{ListOptions, Scope};
 pub use blobs::{validate_asset_id, MAX_ASSET_BYTES};
 pub use comments::validate_ref;
 pub use contract::{validate_capability_name, validate_contract_version};
+pub use db::{document_view, validate_collection, validate_doc_id, write_view};
 pub use deploy::Attempt;
 pub use models::{ArtifactMetadata, Deployment, RemoteAsset, Snapshot};
 pub use sharing_change::{Access, MemberChange};

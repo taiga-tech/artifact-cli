@@ -89,8 +89,8 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 
 | メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `POST` | `/api/frame/db/agent` | `verb`：`whoami`、`get`、`list`、`query` | — | 未定 | #7 | 形式未検証 | 未 | 未確認 | — |
-| `POST` | `/api/frame/db/agent` | `verb`：`set`、`update`、`delete`、`str_replace`、`batch`。必要なら `asLevel` | `ifVersion`（CLIは必須とし、外すときは `--unconditional`）。`str_replace` には `idem` を付ける | 未定 | #7 | 形式未検証 | 未 | — | 未確認 |
+| `POST` | `/api/frame/db/agent` | `verb`：`whoami`、`get`、`list`、`query`（`where`・`orderBy`・`limit`・`cursor`）。`asLevel` | — | `db whoami/get/list/query` | #7 | 実機 2026-12-02 | 済 | 2026-12-02（検証用Artifactのみ。`db` を宣言していない既存Artifactでは `capability_not_declared`） | — |
+| `POST` | `/api/frame/db/agent` | `verb`：`set`、`update`、`delete`、`str_replace`、`batch`。`asLevel`、`requireVersion` | `requireVersion: true` と `ifVersion`。更新・削除・編集は `--if-version` か `--unconditional` が必須。古いバージョンは `409 version_mismatch`。`str_replace` には `idem`。失敗時は `outcome_unknown` | `db set/update/delete/edit/batch` | #7 | 実機 2026-12-02 | 済 | — | 2026-12-02（検証用Artifactのみ） |
 
 ### 配信先からのファイル取得（既存）
 
@@ -125,7 +125,8 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 | `contract.rs` | 実行環境の仕様、説明文、型定義 |
 | `comments.rs` | コメントスレッド、返信、解決、プロフィール |
 | `blobs.rs` | アップロード済みデータの一覧・追加・取得・削除・コピー |
+| `db.rs` | DBの呼び出し、パスの検証、文書の出力 |
 | `types.rs`、`snapshot.rs` | 型の一覧・作成・詳細・ファイル・インスタンス、ファイル取得 |
-| （予定）`db.rs`、`staging.rs` | #7〜#9 |
+| （予定）`staging.rs` | #8〜#9 |
 
 ファイルは約300行を目安にします。応答の型はAPIごとに定義し、DBの文書など中身を決められないデータだけをJSONのまま扱います。

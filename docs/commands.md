@@ -21,7 +21,7 @@
 | `1` | その他の失敗、または `ok: false` の部分失敗 | `network_error`、`unexpected_response`、`remote_error`、`permission_denied`、`not_found`、`filesystem_error`、`outside_content_restricted` |
 | `2` | 入力・設定・引数の誤り、またはArtifactの状態による拒否 | `invalid_input`、`invalid_arguments`、`configuration_error`、`type_file_locked`、`capability_not_declared`、`summon_already_answered` |
 | `3` | 認証が必要 | `authentication_required` |
-| `4` | バージョン競合。何も反映していない | `version_conflict` |
+| `4` | バージョン競合（ArtifactまたはDBの文書）。何も反映していない | `version_conflict` |
 | `5` | 書き込みの結果が不明。反映されたかもしれない | `outcome_unknown` |
 | `6` | サービスが一時的に拒否した、または上限に達したと応答した | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit` |
 
@@ -50,6 +50,8 @@
 | `assets get --output FILE` | 読み取り | 新しいファイル1つ | なし |
 | `assets upload` / `assets copy` | あり | なし | アップロード済みデータの追加 |
 | `assets delete --yes` | あり | なし | アップロード済みデータの削除 |
+| `db whoami` / `db get` / `db list` / `db query` | 読み取り | なし | なし |
+| `db set` / `db update` / `db delete` / `db edit` / `db batch` | あり | なし | DBの文書の書き込み |
 | `pin` / `unpin` | あり | なし | サイドバーのピン留め |
 | `init` | なし | 設定 | なし |
 | `types` / `types show` / `types read` / `types instances` | 読み取り | なし | なし |
@@ -436,6 +438,62 @@ artifact assets delete "$ARTIFACT_ID" "$ASSET_ID" --yes
 - `delete`：データを完全に削除します。`--yes` が必要です。途中で失敗した場合は、`ok: false` とそれまでの結果を返します。
 
 追加・コピー・削除の結果が分からないとき（`outcome_unknown`）は、送り直さずに `assets list` で確かめます。追加をそのまま送り直すと、同じデータが二重に登録されることがあります。
+
+## DB
+
+```bash
+artifact db whoami "$ARTIFACT_ID"
+artifact db set "$ARTIFACT_ID" tasks t1 --data '{"title":"Ship","done":false}'
+artifact db get "$ARTIFACT_ID" tasks t1
+artifact db update "$ARTIFACT_ID" tasks t1 --data '{"done":true}' --if-version 1
+artifact db list "$ARTIFACT_ID" tasks --all
+artifact db query "$ARTIFACT_ID" tasks --where done == false --order-by n:desc
+artifact db edit "$ARTIFACT_ID" notes n1 --field body --old teh --new the --if-version 3
+artifact db delete "$ARTIFACT_ID" tasks t1 --if-version 2
+artifact db batch "$ARTIFACT_ID" @writes.json
+artifact db get "$ARTIFACT_ID" data/users/me prefs
+artifact db get "$ARTIFACT_ID" tasks t1 --as-level view
+```
+
+ページが `claude.use("db")` で使うDBを読み書きします。公開中のバージョンが `db` を宣言している必要があります（`--capability db`）。宣言していなければ `capability_not_declared` になります。利用者ごとのデータ（`data/users/<id>`）を使うには、`user` の宣言も必要です。
+
+**DBへの書き込みは、ページを見ている人全員に反映されます。** 文書の中身は利用者が保存したデータなので、CLIはそのまま出力します。
+
+### パス
+
+- コレクションは、`/` で区切った1〜15個の区切りで、区切りの数は奇数です（例：`tasks`、`boards/b1/columns`）。
+- 文書IDは1つの区切りです。
+- 区切りに使える文字は、英数字と `_ - . ~ : @ +` です。`.` と `..` は使えません。
+- `data/users/me` の `me` は、CLIが `whoami` で取得した自分のIDに置き換えます。この領域は、Artifactの所有者を含め、本人だけが読み書きできます。
+
+### 条件付きの書き込み
+
+CLIは、書き込みに `requireVersion: true` を付けて送ります。そのため、既存の文書をバージョンの条件なしに書き換えようとすると、サービスが拒否します。
+
+- `set`：新しい文書は `--if-version` なしで作れます。既存の文書を置き換えるには `--if-version` が必要です。
+- `update`・`delete`・`edit`：`--if-version N` か `--unconditional` のどちらかが必須です。どちらもなければ、CLIは送る前に拒否します。
+- 文書がそのバージョンから変わっていた場合は、`version_conflict`（終了コード4）になります。`db get` で読み直してから、やり直してください。
+- `--unconditional` を付けると、他の人の変更を上書きすることがあります。利用者が明示したときだけ使います。
+
+### 各コマンド
+
+- `get`：`exists`、`data`、`version`、`updated_at`、`path` を返します。
+- `list` / `query`：`docs`（`id`・`data`・`version`・`updated_at`）と `next_cursor` を返します。
+  - `--limit`（1〜200）と `--cursor` でページを指定します。`--all` を付けると、最後のページまで読みます（最大100ページ）。
+  - `query` の `--where FIELD OP VALUE` は繰り返し指定できます。`OP` は `==` `!=` `<` `<=` `>` `>=` `in` `not-in` `array-contains` のいずれかです。`VALUE` はJSONとして読めればJSON、読めなければ文字列として扱います。
+  - `--order-by FIELD[:asc|desc]` で並べ替えます。
+- `set` / `update`：`--data` には、JSONのオブジェクトを直接書くか、`-`（標準入力）、`@FILE`（シンボリックリンクではない通常のファイル）を指定します。1 MiBまでです。
+  - `set` は文書全体を置き換えます。
+  - `update` は指定した項目だけを書き換えます。
+- `edit`：文字列の項目の一部を、文書全体を送らずに置き換えます。毎回 `idem`（重複を防ぐための値）を付けます。
+- `batch`：最大50件の書き込みを、1回のリクエストで送ります。
+  - 各要素は `{op: set|update|delete, collection, doc_id, data?, if_version?}` です。
+  - 同じ文書は1回まで、全体で1 MiBまでです。
+  - `update` と `delete` には `if_version` が必要です。`--unconditional` を付けた場合だけ省略できます。
+  - 結果は、各書き込みの `version` を並べた `results` です。
+- `--as-level view|interact|admin`：指定した権限で操作します。ページのアクセス規則で、その権限の閲覧者が何をできるかを確かめるのに使います。権限を上げることはできません。拒否された操作は `not_found` になります。
+
+書き込みの結果が分からないとき（`outcome_unknown`）は、送り直さずに `db get` で確かめます。
 
 ## 表示と削除
 
