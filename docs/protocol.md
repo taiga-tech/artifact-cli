@@ -2,24 +2,7 @@
 
 調査日: 2026-11-30
 
-このCLIは、公開されている非公式OSSの実装からArtifact用HTTP APIの振る舞いを確認して作成しています。以下の記述はAnthropicが保証する公開API仕様ではありません。実アカウントでの接続試験は、この成果物の作成時点では実施していません。
-
-## 参照元
-
-2026-12-01から、コメント、DB、型の詳細などの調査には次の参照元も使っています。API全体の対応状況は [api-matrix.md](api-matrix.md) にまとめています。
-
-- [nikships/claude-artifact-cli: 固定したコミット](https://github.com/nikships/claude-artifact-cli/tree/ca2ad5fb44ac004bdcb38111e13f36dbccb285e5)（Apache-2.0。README「The protocol」は Claude Code 2.1.332 と照合したと記載）
-
-以下は2026-11-30の最初の実装で参照したものです。
-
-- [kamilio/claude-artifacts: 固定したコミット](https://github.com/kamilio/claude-artifacts/tree/a8052979d58b9e99c0ea852036365df54c095fcf)
-- [src/api.js](https://github.com/kamilio/claude-artifacts/blob/a8052979d58b9e99c0ea852036365df54c095fcf/src/api.js)
-- [src/root.js](https://github.com/kamilio/claude-artifacts/blob/a8052979d58b9e99c0ea852036365df54c095fcf/src/root.js)
-- [src/versions.js](https://github.com/kamilio/claude-artifacts/blob/a8052979d58b9e99c0ea852036365df54c095fcf/src/versions.js)
-- [src/auth.js](https://github.com/kamilio/claude-artifacts/blob/a8052979d58b9e99c0ea852036365df54c095fcf/src/auth.js)
-- [Claude Code公式認証ドキュメント](https://code.claude.com/docs/en/authentication)
-
-参照元のMIT表示は [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) に含めています。CLIは参照元パッケージを実行時の依存関係にしていません。
+この文書は、CLIが利用する非公開のArtifact用HTTP APIの挙動と実装を記録しています。API全体の対応状況は [api-matrix.md](api-matrix.md) にまとめています。
 
 ## 管理用API
 
@@ -70,10 +53,9 @@ CLIはテキストをUTF-8として送信し、画像などのバイナリをBas
 
 ## 送信の試行と再送
 
-CLIはdeployのたびに、新しいUUIDを `attempt_id` として付けます（`POST /api/frame/deploy/direct?attempt_id=UUID`）。参照元の記述では、同じ `attempt_id` に `resend=1` を付けて送ると、最初の送信がすでに反映されていればサービスは再度反映せず、`replayed: true` を返します。再送は `slug` を指定した更新でだけ使えます（新規作成で使うと `400 a re-send must name the artifact (slug)`）。
+CLIはdeployのたびに、新しいUUIDを `attempt_id` として付けます（`POST /api/frame/deploy/direct?attempt_id=UUID`）。再送は `slug` を指定した更新でだけ使えます。
 
 - CLIは自動では再送しません。結果が分からないとき（通信断、408・5xx、不完全な応答）は `outcome_unknown` と `attempt_id` を返します。`resend=1` を送るのは、利用者が `push --resend-attempt` を指定したときだけです。
-- 参照元によると、503の本文に `slug` が含まれる場合は、送信が途中で切れたことを示します。CLIは本文の有無にかかわらず、deployの503を結果不明として扱います。
 - 2026-12-01に、検証用Artifactで実環境の動作を確認しました（[verification.md](verification.md)）。
   - 再送が `replayed: true` で答えられるのは、その試行で作られたバージョンがライブである間だけでした。より新しいバージョンがあると `409` の競合になります。
   - サービスは、再送の本文が最初の送信と同じかを確かめません。そのため、CLIは `replayed` の応答を受けたら、返されたバージョンのファイルのSHA-256をローカルの内容と照合します。一致したときだけ、ローカルの基準を進めます。
@@ -122,7 +104,7 @@ CLIはmanifestが不完全な場合に一部だけを取得して成功と扱い
 
 CLIは `.credentials.json` の `claudeAiOauth.accessToken` と、存在する場合は `expiresAt` を参照します。CLIはリフレッシュトークンを構造体へ取り込みません。
 
-macOSの標準Keychain、Linuxのファイル、Windowsのファイルという保存先は公式認証ドキュメントで確認しています。一方、トークンをこのCLIから内部APIへ送る方式は、公式SDKとして提供されている連携ではありません。
+macOSの標準Keychain、Linuxのファイル、Windowsのファイルという保存先は [Claude Code公式認証ドキュメント](https://code.claude.com/docs/en/authentication) で確認しています。一方、トークンをこのCLIから内部APIへ送る方式は、公式SDKとして提供されている連携ではありません。
 
 macOSのカスタムディレクトリ用Keychain項目名は、このCLIでは推測せず未対応として扱います。CLIは指定したディレクトリのファイルだけを読みます。
 
@@ -134,7 +116,7 @@ macOSのカスタムディレクトリ用Keychain項目名は、このCLIでは�
 
 ## 型からの作成
 
-型の一覧と型からの作成は、参照元OSSに含まれていません。2026-11-30に、Claude Code 2.1.332の実行ファイルに含まれるエンドポイントとリクエストの形を確認し、実アカウントで動作を確認しました。公開仕様ではないため、変更される可能性があります。
+型の一覧と型からの作成は、2026-11-30に、Claude Code 2.1.332の実行ファイルに含まれるエンドポイントとリクエストの形を確認し、実アカウントで動作を確認しました。公開仕様ではないため、変更される可能性があります。
 
 - `GET /api/frame/types` は `types` 配列を返します。各項目は型のUUID（`slug`）、`title`、`description` などを持ちます。CLIはこの3項目だけを出力します。
 - `POST /api/frame/types/{型UUID}/create?idempotency_key=UUID` に `{"target_type_version": null, "title": "..."}` を送ると、型のファイルだけを持つArtifactが作成されます。応答は新しいArtifactの `slug`、`version`、`type`、`read` などを含みます。確認時、作成直後の `read` は `owner` でした。

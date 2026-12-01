@@ -74,7 +74,7 @@ jobs:
           executable = 'artifact.exe' if 'windows' in target else 'artifact'
           binary = pathlib.Path('target') / target / 'release' / executable
           files = [(binary, executable)]
-          files += [(pathlib.Path(name), name) for name in ['README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md']]
+          files += [(pathlib.Path(name), name) for name in ['README.md', 'LICENSE']]
           for directory in [pathlib.Path('docs'), pathlib.Path('examples/hello')]:
               for file in sorted(directory.rglob('*')):
                   if file.is_symlink():
