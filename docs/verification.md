@@ -170,13 +170,12 @@ mise run deny
 mise run release
 ```
 
-`mise run check` は次の3つを実行します。
+`mise run check` は `depends` で次のタスクを実行します。
 
-```bash
-cargo fmt --all -- --check
-cargo clippy --locked --all-targets -- -D warnings
-cargo test --locked
-```
+- `format:md` で Markdown を整形する
+- `format:rust:check` で `cargo fmt --all -- --check` を実行する
+- `lint` で `cargo clippy --locked --all-targets -- -D warnings` を実行する
+- `test` で `cargo test --locked` を実行する
 
 `mise run release` は `cargo build --release --locked` を実行します。`mise run audit` と `mise run deny` は固定バージョンの検査ツールを使います。検査結果は取得したRustSecデータベースに依存するため、利用者は実行時の出力も確認します。
 

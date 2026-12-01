@@ -11,17 +11,20 @@ run = "cargo test --locked"
 
 [tasks.check]
 description = "Check formatting, lints and tests"
-depends = ["format"]
-run = [
-  "cargo fmt --all -- --check",
-  "cargo clippy --locked --all-targets -- -D warnings",
-  "cargo test --locked",
-]
+depends = ["format:md", "format:rust:check", "lint", "test"]
 
-[tasks."format"]
+[tasks."format:md"]
 description = "Format Markdown files (pass --check to check without writing)"
 tools = { "aqua:oxc-project/oxc/oxfmt" = "0.80.0" }
 run = "oxfmt '**/*.{md,markdown}'"
+
+[tasks."format:rust:check"]
+description = "Check Rust formatting"
+run = "cargo fmt --all -- --check"
+
+[tasks.lint]
+description = "Run Clippy on all Rust targets"
+run = "cargo clippy --locked --all-targets -- -D warnings"
 
 [tasks.install]
 description = "Install artifact into the active Cargo bin directory"
