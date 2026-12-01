@@ -282,7 +282,7 @@ mod typed {
                 error,
                 Error::OutcomeUnknown {
                     attempt_id: Some(_),
-                    resendable: false
+                    retry: crate::error::Retry::None
                 }
             ),
             "{error:?}"

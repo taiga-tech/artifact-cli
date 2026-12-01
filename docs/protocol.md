@@ -109,6 +109,19 @@ CLIはdeployのたびに、新しいUUIDを `attempt_id` として付けます�
   - `capabilities` は既存の宣言に足されるのではなく、置き換わりました。`db`・`user` を宣言したArtifactに `{"db":{}}` を送ると、`user` が外れました。
   - `contract` だけを送った場合、宣言は変わりませんでした。
 
+## コメントと利用者情報
+
+2026-12-02に、検証用に作って最後に削除したArtifactで確認しました。コメントは利用者がブラウザで書き、「Send to Claude」を押しました。
+
+- `GET /api/frame/comments/{id}?names=1` は `threads`、`names`、`viewer` を返しました。
+  - スレッドは `id`（UUID）、`anchor`（`path` はCSSセレクター、`label` は見出しと本文の抜粋）、`comments`、`claude_activated_at`、`resolved_at`、`resolved_by` を持ちます。
+  - コメントは `id`、`author`（`account`。Claudeの返信には `role` が付く）、`text`、`created_at`、`to_claude_at` を持ちます。
+  - CLIは、これらと `names` から引いた表示名だけを出力します。
+- 「Send to Claude」は、claude.ai のClaudeに依頼を渡す機能です。2回とも、claude.ai のClaudeが約7〜9秒後に返信し、スレッドは回答済みになりました。
+- 回答済みのスレッドに `POST /api/frame/comments/{id}/{thread}` で返信すると、`409 summon_already_answered` が返りました。CLIはこれを `summon_already_answered` として扱い、送る前にも同じ判定をします。返信が成功した場合の応答と、同じ `id` での `replayed` は確認できていません。
+- `POST /api/frame/comments/{id}/{thread}/session-resolve` に `{"resolved": true}` を送ると、スレッドが解決済みになり、`resolved_at` と `resolved_by` が付きました。
+- `POST /api/frame/user/profiles/{id}` は、`user` を宣言したArtifactでは `profiles` を返しました（知らないIDは含まれません）。宣言していないArtifactでは `not_declared` で拒否されました。CLIはこれを `capability_not_declared` として扱います。
+
 ## エラー応答の分類
 
 CLIはエラー応答の本文を表示しません。本文から読み取るのは、次の短いコードだけです。
@@ -124,6 +137,8 @@ CLIはエラー応答の本文を表示しません。本文から読み取る�
 | --- | --- |
 | `401` | `authentication_required` |
 | `403` と `client_update_required` | `outside_content_restricted` |
+| `403`・`404` と `not_declared` | `capability_not_declared` |
+| `409` と `summon_already_answered` | `summon_already_answered` |
 | `409` と `publish_settling` | `publish_settling`（以前の送信は届いており、保存処理中） |
 | `409`（上記以外）、`412` | `version_conflict` |
 | `422` で本文に「belongs to the artifact's type」を含む | `type_file_locked` |

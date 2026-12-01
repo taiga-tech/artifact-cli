@@ -70,10 +70,10 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 
 | メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `GET` | `/api/frame/comments/{id}?names=1` | スレッド、名前、閲覧者 | — | 未定 | #5 | 形式未検証 | 未 | 未確認 | — |
-| `POST` | `/api/frame/comments/{id}/{thread}` | `{"id": クライアントUUID, "text"}`。Claude名義で表示される | 同じ `id` で送ると `replayed` | 未定 | #5 | 形式未検証 | 未 | — | 未確認（ブラウザで「Send to Claude」を押す手順が必要） |
-| `POST` | `/api/frame/comments/{id}/{thread}/session-resolve` | `{"resolved": true}` | `claude_activated_at` のあるスレッドだけ | 未定 | #5 | 形式未検証 | 未 | — | 未確認 |
-| `POST` | `/api/frame/user/profiles/{id}` | `{"ids": [...]}`（1〜64件） | `user` を宣言していないと `403 not_declared` | 未定 | #5 | 形式未検証 | 未 | 未確認 | — |
+| `GET` | `/api/frame/comments/{id}?names=1` | `threads`（`id`、`anchor`、`comments`、`claude_activated_at`、`resolved_at`、`resolved_by`）、`names`、`viewer` | — | `comments list` | #5 | 実機 2026-12-02 | 済 | 2026-12-02 | — |
+| `POST` | `/api/frame/comments/{id}/{thread}` | `{"id": クライアントUUID, "text", "answers_summon"?}`。Claude名義で表示される。回答済みのスレッドは `409 summon_already_answered` | 同じ `id` で送ると `replayed`（形式未検証）。失敗時は `outcome_unknown` と `--id` での再実行 | `comments reply` | #5 | 実機 2026-12-02（拒否のみ） | 済 | — | 未確認（「Send to Claude」を押すと、claude.ai のClaudeが約7〜9秒後に返信する仕様のため、CLIの返信は `409 summon_already_answered` になった。成功時と `replayed` は確認できていない） |
+| `POST` | `/api/frame/comments/{id}/{thread}/session-resolve` | `{"resolved": true}` | `claude_activated_at` のあるスレッドだけ。失敗時は `outcome_unknown` | `comments resolve` | #5 | 実機 2026-12-02 | 済 | — | 2026-12-02（検証用Artifactのみ） |
+| `POST` | `/api/frame/user/profiles/{id}` | `{"ids": [...]}`（1〜64件）→ `profiles`。知らないIDは含まれない | `user` を宣言していないと `capability_not_declared` | `profiles` | #5 | 実機 2026-12-02 | 済 | 2026-12-02（検証用Artifactのみ） | — |
 
 ### アップロード済みデータ（#6）
 
@@ -103,7 +103,8 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 
 | 操作 | 理由 | 確認事項 |
 | --- | --- | --- |
-| スレッドの新規作成、本人名義でのコメント、`/resolve` | 想定される応答は `403 this comment action requires a claude.ai session` | OAuthで実行できるようになったか |
+| スレッドの新規作成、本人名義でのコメント、`/resolve` | 想定される応答は `403 this comment action requires a claude.ai session`（形式未検証） | OAuthで実行できるようになったか |
+| 「Send to Claude」されていないスレッドへのClaude名義の返信 | 想定される応答は `403 Claude is not activated on this thread`（形式未検証）。CLIは送る前に止める | サービスが実際に拒否するか（[verification.md](verification.md) の手順で、後でまとめて確認） |
 | 組織外から共有されたArtifactの一覧（`/frames/external`） | ブラウザセッションが必要 | 同上 |
 | `rel=favorited`・`rel=template` での一覧 | `403 artifacts listing serves session-credential callers only` で拒否される | 同上。CLIはピン留めの絞り込みを `starred` で代用する（2026-12-02に確認） |
 | メールアドレスでの共有 | ルートはアカウントUUIDしか受け付けない。名前からUUIDを引くAPIが確認できていない | 名前からUUIDを引くAPIがあるか |
@@ -122,7 +123,8 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 | `sharing.rs`、`sharing_change.rs` | 共有設定の取得・変更、メンバー変更の計算 |
 | `artifacts.rs` | ページ送り付きの一覧、アクセス状態、名前変更、ピン留め |
 | `contract.rs` | 実行環境の仕様、説明文、型定義 |
+| `comments.rs` | コメントスレッド、返信、解決、プロフィール |
 | `types.rs`、`snapshot.rs` | 型の一覧・作成・詳細・ファイル・インスタンス、ファイル取得 |
-| （予定）`comments.rs`、`profiles.rs`、`blobs.rs`、`db.rs`、`staging.rs` | #5〜#9 |
+| （予定）`blobs.rs`、`db.rs`、`staging.rs` | #6〜#9 |
 
 ファイルは約300行を目安にします。応答の型はAPIごとに定義し、DBの文書など中身を決められないデータだけをJSONのまま扱います。

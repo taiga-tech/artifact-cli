@@ -1,3 +1,4 @@
+mod comments_cmd;
 mod create_type;
 mod declare;
 mod local;
@@ -6,6 +7,8 @@ mod payload;
 mod publish;
 mod read;
 mod sync;
+#[cfg(test)]
+mod tests_comments_cmd;
 #[cfg(test)]
 mod tests_create_type;
 #[cfg(test)]
@@ -144,6 +147,11 @@ pub async fn run(cli: Cli) -> Result<Value> {
                 access,
             };
             manage::share(&context, input.as_deref(), options).await
+        }
+        Command::Comments { action } => comments_cmd::run(&context, action).await,
+        Command::Profiles { target: input, ids } => {
+            let id = target(Some(&input))?;
+            context.client()?.profiles(&id, &ids).await
         }
         Command::Rename { target, title } => manage::rename(&context, &target, &title).await,
         Command::Pin { target } => manage::pin(&context, &target, true).await,

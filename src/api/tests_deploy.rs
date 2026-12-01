@@ -132,7 +132,7 @@ async fn gateway_and_unavailable_failures_are_unknown_outcomes_and_not_retried()
             matches!(
                 error,
                 Error::OutcomeUnknown {
-                    resendable: false,
+                    retry: crate::error::Retry::None,
                     ..
                 }
             ),

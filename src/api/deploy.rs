@@ -4,7 +4,7 @@
 //! the outcome is unknown it reports the attempt, and only an explicit resend
 //! (`resend=1`, same attempt) asks the service to answer an applied attempt
 //! with `replayed: true` instead of applying it twice.
-use crate::error::{Error, Refusal, Result};
+use crate::error::{Error, Refusal, Result, Retry};
 use reqwest::{header::HeaderMap, Method};
 use serde_json::Value;
 use uuid::Uuid;
@@ -80,7 +80,11 @@ impl ApiClient {
         }
         let unknown = || Error::OutcomeUnknown {
             attempt_id: Some(attempt.id()),
-            resendable: expected_id.is_some(),
+            retry: if expected_id.is_some() {
+                Retry::PushResend
+            } else {
+                Retry::None
+            },
         };
         let raw = self
             .request(

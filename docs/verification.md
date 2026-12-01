@@ -93,6 +93,37 @@ RustSecデータベースの参照コミットは `ea5dfbd1213db9152043a034f2838
 
 読み取りは既存の型だけで行いました。書き込みは、この確認のために作ったArtifactだけで行いました。
 
+## 2026年12月2日：#5 コメントと利用者情報
+
+`mise run check` は成功しました（テスト143件）。
+
+| 手順 | 結果 |
+| --- | --- |
+| 既存のArtifact15件で `comments list --all` | すべて成功した。スレッドはなかった |
+| 検証用Artifactを `--capability user` で作成し、利用者がコメントを書いて「Send to Claude」を押した | 約9秒後に claude.ai のClaudeが返信した（「Send to Claude」の仕様どおり）。`answered: true`、`awaiting_claude: false` |
+| `comments reply`（`--id` なし） | 送らずに `summon_already_answered` を返した |
+| 返信を送った場合 | サービスは `409 summon_already_answered` で拒否した（修正前のCLIは `version_conflict` と誤って表示していたため、分類を追加した） |
+| 利用者が2つ目のスレッドで再び「Send to Claude」を押した | 約7秒後に claude.ai のClaudeが返信し、CLIから返信する前に回答済みになった |
+| `comments resolve`（2スレッド） | 両方とも解決済みになり、`resolved_at`・`resolved_by` が付いた |
+| `profiles`（`user` を宣言） | `profiles: {}`（知らないIDは含まれない） |
+| `push --clear-capabilities` の後の `profiles` | `capability_not_declared` |
+| `delete --yes` | 削除後、`info` は `404` を返した |
+
+**未確認**：「Send to Claude」されていない普通のスレッドへの返信。CLIは送る前に止める（`invalid_input`）ため、サービスが本当に拒否するか（`403 Claude is not activated on this thread` と想定）は試していません。優先度が低いので、ほかの未確認項目とまとめて確認します。確認するには、次の手順を行います。
+
+1. 検証用Artifactに、利用者が普通のコメントを書く（「Send to Claude」は押さない）。
+2. CLIの事前チェックを一時的に外して返信を送り、応答を記録する。確認後は変更を元に戻す。
+3. 拒否された場合は、事前チェックを「実環境で確認済み」と記録する。返信できた場合は、普通のスレッドにも返信できるようにCLIを直す。
+4. 検証用Artifactを削除する。
+
+**未確認**：返信が成功した場合の応答と、同じ `--id` での `replayed`。理由：「Send to Claude」は claude.ai のClaudeに依頼を渡す仕様のため、CLIより先に claude.ai のClaudeが答え、スレッドが回答済みになったため。確認するには、claude.ai のClaudeより先にCLIから返信できた場合に、次の手順を行います。
+
+1. 検証用Artifactでコメントを書き、「Send to Claude」を押す。
+2. すぐに `comments list --awaiting` でスレッドを確かめる。
+3. `comments reply <ID> <THREAD> <本文> --id <UUID>` で返信する。
+4. 同じ `--id` で再実行し、`replayed: true` を確かめる。
+5. 検証用Artifactを削除する。
+
 ## ソースコードの検査
 
 利用者は `Cargo.toml` と `mise.toml` があるディレクトリで次のコマンドを実行できます。
