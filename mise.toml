@@ -13,6 +13,11 @@ run = "cargo test --locked"
 description = "Check formatting, lints and tests"
 run = ["cargo fmt --all -- --check", "cargo clippy --locked --all-targets -- -D warnings", "cargo test --locked"]
 
+[tasks."fmt:markdown"]
+description = "Format Markdown files (pass --check to check without writing)"
+tools = { "aqua:oxc-project/oxc/oxfmt" = "0.80.0" }
+run = "oxfmt '**/*.{md,markdown}'"
+
 [tasks.install]
 description = "Install artifact into the active Cargo bin directory"
 run = "cargo install --path . --locked"
