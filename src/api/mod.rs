@@ -1,6 +1,7 @@
 //! Frame protocol adapter. The production origins are fixed and redirects are disabled.
 
 mod artifacts;
+mod blobs;
 mod comments;
 mod contract;
 mod control;
@@ -8,6 +9,7 @@ mod deploy;
 mod limits;
 mod models;
 mod response;
+pub(crate) use response::uncertain_write;
 mod sharing;
 mod sharing_change;
 mod short_id;
@@ -20,6 +22,8 @@ mod types;
 
 #[cfg(test)]
 mod tests_artifacts;
+#[cfg(test)]
+mod tests_blobs;
 #[cfg(test)]
 mod tests_comments;
 #[cfg(test)]
@@ -34,6 +38,7 @@ mod tests_snapshot;
 mod tests_types;
 
 pub use artifacts::{ListOptions, Scope};
+pub use blobs::{validate_asset_id, MAX_ASSET_BYTES};
 pub use comments::validate_ref;
 pub use contract::{validate_capability_name, validate_contract_version};
 pub use deploy::Attempt;
@@ -107,13 +112,37 @@ impl ApiClient {
         body: Option<&Value>,
         extra: HeaderMap,
     ) -> Result<Vec<u8>> {
+        let body = body.map(encode_request).transpose()?;
+        self.send(method, path, body, extra).await
+    }
+
+    /// POST raw bytes (an uploaded file) under `content_type`; the answer is JSON.
+    async fn request_raw(&self, path: &str, bytes: Vec<u8>, content_type: &str) -> Result<Value> {
+        let mut extra = HeaderMap::new();
+        extra.insert(
+            CONTENT_TYPE,
+            HeaderValue::from_str(content_type)
+                .map_err(|_| Error::Validation("Invalid content type".into()))?,
+        );
+        let answer = self.send(Method::POST, path, Some(bytes), extra).await?;
+        serde_json::from_slice(&answer)
+            .map_err(|_| Error::Protocol("API returned invalid JSON".into()))
+    }
+
+    async fn send(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<Vec<u8>>,
+        extra: HeaderMap,
+    ) -> Result<Vec<u8>> {
         let url = self
             .base
             .join(path)
             .map_err(|_| Error::Protocol("Invalid API path".into()))?;
         let mut request = self.control.request(method, url).headers(extra);
         if let Some(body) = body {
-            request = request.body(encode_request(body)?);
+            request = request.body(body);
         }
         let response = request.send().await.map_err(|_| Error::Network)?;
         if !response.status().is_success() {
@@ -199,29 +228,6 @@ impl ApiClient {
         .unwrap();
         client.asset_base = Some(base);
         client
-    }
-}
-
-/// A write whose transport or server failed may still have been applied.
-/// Report it as an unknown outcome so callers check state instead of retrying.
-pub(crate) fn uncertain_write(error: Error) -> Error {
-    match error {
-        Error::Network | Error::Protocol(_) => Error::OutcomeUnknown {
-            attempt_id: None,
-            retry: crate::error::Retry::None,
-        },
-        Error::Http { status } if status == 408 || status >= 500 => Error::OutcomeUnknown {
-            attempt_id: None,
-            retry: crate::error::Retry::None,
-        },
-        Error::Refused {
-            kind: crate::error::Refusal::ServiceUnavailable,
-            ..
-        } => Error::OutcomeUnknown {
-            attempt_id: None,
-            retry: crate::error::Retry::None,
-        },
-        other => other,
     }
 }
 

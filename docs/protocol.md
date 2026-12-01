@@ -122,6 +122,21 @@ CLIはdeployのたびに、新しいUUIDを `attempt_id` として付けます�
 - `POST /api/frame/comments/{id}/{thread}/session-resolve` に `{"resolved": true}` を送ると、スレッドが解決済みになり、`resolved_at` と `resolved_by` が付きました。
 - `POST /api/frame/user/profiles/{id}` は、`user` を宣言したArtifactでは `profiles` を返しました（知らないIDは含まれません）。宣言していないArtifactでは `not_declared` で拒否されました。CLIはこれを `capability_not_declared` として扱います。
 
+## アップロード済みデータ
+
+2026-12-02に確認しました。読み取りは既存のArtifactで、書き込みは検証用に作って最後に削除した2つのArtifactで行いました。
+
+- `POST /api/frame/blob/{id}/agent-list` に `{"limit","after"?}` を送ると、`assets`、`usage`、`next` が返りました。
+  - 各データは `opaque_id`、`url`（`/_blob/<id>`）、`size_bytes`、`content_type`、`sha256`、`created_at` を持ちます。
+  - `usage` の上限は、確認時は5000ファイル・1 GiBでした。
+  - `assets` 機能を宣言していないArtifactでは `403 capability_disabled` が返りました。CLIはこれを `capability_not_declared` として扱います。
+- `POST /api/frame/blob/{id}/agent-upload` に、ファイルの中身をそのまま、その `Content-Type` で送ると、保存したデータの情報が返りました。
+  - PNGは送ったものと同じ内容で保存されました。
+  - SVGは書き換えられ、`sha256` とサイズが変わりました（サニタイズ）。
+- 配信先の `/_f/{ver}/_blob/{id}?__frame_t=<ファイル取得用トークン>` は、保存したデータを返しました。CLIは管理APIの認証情報を送りません。
+- `POST /api/frame/blob/{id}/agent-copy` に `{"from","ids"}` を送ると、新しいIDのデータが `from_id` 付きで返りました。
+- `POST /api/frame/blob/{id}/{asset}/agent-delete` に `{}` を送ると、`deleted: true` が返りました。
+
 ## エラー応答の分類
 
 CLIはエラー応答の本文を表示しません。本文から読み取るのは、次の短いコードだけです。
@@ -137,7 +152,7 @@ CLIはエラー応答の本文を表示しません。本文から読み取る�
 | --- | --- |
 | `401` | `authentication_required` |
 | `403` と `client_update_required` | `outside_content_restricted` |
-| `403`・`404` と `not_declared` | `capability_not_declared` |
+| `403`・`404` と `not_declared` または `capability_disabled` | `capability_not_declared` |
 | `409` と `summon_already_answered` | `summon_already_answered` |
 | `409` と `publish_settling` | `publish_settling`（以前の送信は届いており、保存処理中） |
 | `409`（上記以外）、`412` | `version_conflict` |

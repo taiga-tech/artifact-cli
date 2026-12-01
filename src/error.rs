@@ -56,6 +56,8 @@ pub enum Retry {
     PushResend,
     /// `comments reply --id <attempt_id>` resends the same reply.
     CommentId,
+    /// Not resendable; `assets list` shows whether the change was applied.
+    CheckAssets,
 }
 
 impl Retry {
@@ -63,6 +65,7 @@ impl Retry {
         match self {
             Self::None => "Do not rerun the same command. Check artifact info, share, list or history to see whether the write was applied.",
             Self::PushResend => "Do not rerun the same command. Check artifact history, or run push again with --resend-attempt <attempt_id> to resend this attempt safely.",
+            Self::CheckAssets => "Do not rerun the same command. Run assets list and compare sha256 values to see whether the change was applied.",
             Self::CommentId => "Do not rerun the same command without --id. Run comments list --thread <thread> to see whether a Claude reply is there. If not, rerun comments reply with --id <attempt_id>; the same --id is not posted twice (the service answers replayed or summon_already_answered).",
         }
     }
@@ -146,7 +149,7 @@ impl Error {
         match self {
             Self::NotDeclared => {
                 value["error"]["hint"] = json!(
-                    "Declare the capability (for example push --capability user), then retry."
+                    "Declare the capability the operation uses (for example push --capability user, or --capability assets for the asset store), then retry."
                 );
             }
             Self::OutcomeUnknown { attempt_id, retry } => {

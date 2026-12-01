@@ -1,3 +1,4 @@
+mod assets_cmd;
 mod comments_cmd;
 mod create_type;
 mod declare;
@@ -7,6 +8,8 @@ mod payload;
 mod publish;
 mod read;
 mod sync;
+#[cfg(test)]
+mod tests_assets_cmd;
 #[cfg(test)]
 mod tests_comments_cmd;
 #[cfg(test)]
@@ -148,6 +151,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
             };
             manage::share(&context, input.as_deref(), options).await
         }
+        Command::Assets { action } => assets_cmd::run(&context, action).await,
         Command::Comments { action } => comments_cmd::run(&context, action).await,
         Command::Profiles { target: input, ids } => {
             let id = target(Some(&input))?;

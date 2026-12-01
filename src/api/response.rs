@@ -17,6 +17,29 @@ const PLAN_LIMITS: [&str; 4] = [
 ];
 const TYPE_FILE_REFUSAL: &str = "belongs to the artifact's type";
 
+/// A write whose transport or server failed may still have been applied.
+/// Report it as an unknown outcome so callers check state instead of retrying.
+pub(crate) fn uncertain_write(error: Error) -> Error {
+    match error {
+        Error::Network | Error::Protocol(_) => Error::OutcomeUnknown {
+            attempt_id: None,
+            retry: crate::error::Retry::None,
+        },
+        Error::Http { status } if status == 408 || status >= 500 => Error::OutcomeUnknown {
+            attempt_id: None,
+            retry: crate::error::Retry::None,
+        },
+        Error::Refused {
+            kind: crate::error::Refusal::ServiceUnavailable,
+            ..
+        } => Error::OutcomeUnknown {
+            attempt_id: None,
+            retry: crate::error::Retry::None,
+        },
+        other => other,
+    }
+}
+
 /// Convert a non-success response into the matching error.
 pub(super) async fn error_for(response: Response) -> Error {
     let status = response.status().as_u16();
@@ -39,7 +62,7 @@ pub(super) fn classify(status: u16, retry_after: Option<u64>, body: &[u8]) -> Er
             Error::Auth("Claude Code login was rejected. Run claude auth login, then retry".into())
         }
         403 if has("client_update_required") => Error::OutsideContent,
-        403 | 404 if has("not_declared") => Error::NotDeclared,
+        403 | 404 if has("not_declared") || has("capability_disabled") => Error::NotDeclared,
         409 if has("summon_already_answered") => Error::AlreadyAnswered,
         409 if has("publish_settling") => Error::Refused {
             kind: Refusal::PublishSettling,
@@ -106,7 +129,13 @@ mod tests {
 
     #[test]
     fn statuses_map_to_stable_codes_and_exit_codes() {
-        let cases: [(u16, &str, &str, i32); 15] = [
+        let cases: [(u16, &str, &str, i32); 16] = [
+            (
+                403,
+                r#"{"error":"capability_disabled"}"#,
+                "capability_not_declared",
+                2,
+            ),
             (
                 409,
                 r#"{"error":"summon_already_answered"}"#,
