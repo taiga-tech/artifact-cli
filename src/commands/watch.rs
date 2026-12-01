@@ -79,6 +79,7 @@ pub(super) async fn watch(
                 label: None,
                 base_version: None,
                 dry_run: false,
+                resend_attempt: None,
             },
             Some(&candidate.sha256),
         )

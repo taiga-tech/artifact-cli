@@ -73,7 +73,15 @@ async fn create_from_type_reports_incomplete_responses() {
         .await
         .err()
         .unwrap();
-    assert!(matches!(error, Error::Protocol(_)));
+    // The artifact may already exist, so the outcome is reported as unknown.
+    assert!(matches!(
+        error,
+        Error::OutcomeUnknown {
+            resendable: false,
+            ..
+        }
+    ));
+    assert_eq!(error.exit_code(), 5);
     assert!(client.create_from_type("../x", "Deck", KEY).await.is_err());
     assert!(client
         .create_from_type(TYPE, "Deck", "key&x=1")

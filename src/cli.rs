@@ -96,6 +96,9 @@ pub enum Command {
         /// Validate files without credentials, network access or local writes.
         #[arg(long)]
         dry_run: bool,
+        /// Resend a push whose outcome was unknown, using the attempt_id it reported.
+        #[arg(long, value_name = "ATTEMPT_ID", conflicts_with = "dry_run")]
+        resend_attempt: Option<String>,
     },
     /// Show hashes that changed since the last pull/create/push (offline).
     Status,

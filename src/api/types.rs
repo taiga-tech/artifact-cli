@@ -1,5 +1,5 @@
 //! Artifact types: the catalog and creating a new artifact from a type.
-use crate::error::{Error, Result};
+use crate::error::{Error, Refusal, Result};
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
 
@@ -70,6 +70,10 @@ impl ApiClient {
             .map_err(|error| match error {
                 Error::Network | Error::Protocol(_) => incomplete_create(),
                 Error::Http { status } if status == 408 || status >= 500 => incomplete_create(),
+                Error::Refused {
+                    kind: Refusal::ServiceUnavailable,
+                    ..
+                } => incomplete_create(),
                 other => other,
             })?;
         let id = raw
@@ -88,10 +92,19 @@ impl ApiClient {
             version: version.to_owned(),
             share_mode: raw.get("read").and_then(Value::as_str).map(str::to_owned),
             shared: raw.get("shared").and_then(Value::as_bool),
+            attempt_id: None,
+            replayed: raw
+                .get("replayed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
         })
     }
 }
 
+/// The artifact may already exist; `list` shows whether it does.
 fn incomplete_create() -> Error {
-    Error::Protocol("Creation response was incomplete. Check artifact list before retrying; the artifact may already exist".into())
+    Error::OutcomeUnknown {
+        attempt_id: None,
+        resendable: false,
+    }
 }

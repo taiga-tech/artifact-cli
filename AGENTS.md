@@ -18,6 +18,9 @@
   signed asset URLs, or production API recordings to fixtures or documentation.
 - Preserve third-party license notices when adapting upstream behavior.
 - Update command documentation when changing flags, JSON output or state files.
+- Update `docs/api-matrix.md` when adding, changing or verifying an API route.
+  Verify writes against the live service only on artifacts created for that
+  check; never edit or delete existing artifacts.
 
 # Agent operation
 
@@ -26,7 +29,9 @@ Use `artifact doctor --online` only when the requested work needs server access.
 Use `artifact pull ID --output NEW_DIRECTORY` before editing an existing remote
 artifact. Run `artifact diff` and `artifact push --dry-run` before publishing
 the user's authorized changes. Reuse the saved base version; do not suppress a
-version conflict or silently replace it with the latest version.
+version conflict or silently replace it with the latest version. After
+`outcome_unknown`, do not rerun the command; check history or use
+`push --resend-attempt ATTEMPT_ID`. Never resend writes automatically.
 
 An explicit user request to update an artifact authorizes the corresponding
 push. Do not infer authorization to delete an artifact or broaden its sharing

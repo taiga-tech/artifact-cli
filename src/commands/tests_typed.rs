@@ -76,6 +76,7 @@ fn push_options(directory: &TempDir, dry_run: bool) -> publish::PushOptions {
         label: None,
         base_version: None,
         dry_run,
+        resend_attempt: None,
     }
 }
 

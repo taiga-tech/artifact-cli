@@ -13,6 +13,23 @@
 
 `watch --json` は更新イベントごとに1行を出力するため、呼び出し側はJSON Linesとして読み取ります。`open --json` はブラウザを起動しません。
 
+## 終了コードとエラーコード
+
+| 終了コード | 意味 | 主なエラーコード |
+| --- | --- | --- |
+| `0` | 成功 | — |
+| `1` | その他の失敗、または `ok: false` の部分失敗 | `network_error`、`unexpected_response`、`remote_error`、`permission_denied`、`not_found`、`filesystem_error`、`outside_content_restricted` |
+| `2` | 入力・設定・引数の誤り | `invalid_input`、`invalid_arguments`、`configuration_error`、`type_file_locked` |
+| `3` | 認証が必要 | `authentication_required` |
+| `4` | バージョン競合。何も反映していない | `version_conflict` |
+| `5` | 書き込みの結果が不明。反映されたかもしれない | `outcome_unknown` |
+| `6` | サービスが一時的に拒否した、または上限に達したと応答した | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit` |
+
+- `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
+- 終了コード6のエラー：サービスが `Retry-After` を返した場合は `retry_after_seconds` を、`plan_limit` の場合は上限の種類を `limit` に出力します。CLIは自動で再試行しません。deployの503は反映されたかを判断できないため、終了コード6ではなく `outcome_unknown` として扱います。
+- `type_file_locked`：型が管理するファイルを変更しようとしてサービスに拒否されました。Artifact自身のファイルだけを変更してください。
+- CLIはエラー応答の本文を表示しません。読み取るのは、機械で判定できる短いコードと `Retry-After` だけです。
+
 ## 通信と書き込み
 
 | 操作 | サーバーへの通信 | ローカルへの書き込み | 配信先への変更 |
@@ -130,6 +147,7 @@ artifact push --title "Updated dashboard" --label "release 2"
 artifact push --base-version '確認した現在のバージョン'
 artifact push --artifact "$ARTIFACT_ID" --source ./dist --base-version '現在のバージョン'
 artifact push --dry-run
+artifact push --resend-attempt "$ATTEMPT_ID"
 ```
 
 - `--artifact`: 利用者は更新先を指定できます。プロジェクト設定がある場合、CLIは設定と異なるIDを拒否します。
@@ -137,8 +155,24 @@ artifact push --dry-run
 - `--title` / `--label`: 利用者はタイトルまたはバージョンラベルを指定できます。`--title` を省略した場合、CLIは配信先の既存タイトルを保持します。
 - `--base-version`: CLIは保存した更新基準より、この明示値を優先します。
 - `--dry-run`: CLIはローカルで検証します。基準バージョンが未設定の場合、CLIは `requires_base_version: true` を返します。
+- `--resend-attempt ATTEMPT_ID`: 結果が不明（`outcome_unknown`）だった更新を、同じ `attempt_id` で送り直します。`--dry-run` とは同時に指定できません。詳しくは下の「結果が不明な更新の再送」を参照してください。
+
+`create`、`push`、`rollback` の結果には、`attempt_id` と `replayed` が含まれます。`create --type` の結果には `replayed` だけが含まれます。
 
 CLIは更新直前に現在の配信バージョンと基準を比較し、送信時にも `baseVersion` を付けます。競合が起きた場合、利用者は配信内容を新しいディレクトリへ取得し、変更を比較します。
+
+### 結果が不明な更新の再送
+
+通信断、HTTP 408・5xx、不完全な応答のときは、更新が反映されたかどうかを判断できません。この場合、CLIは終了コード5で `outcome_unknown` と `attempt_id` を返し、自動では再送しません。
+
+`push --resend-attempt <attempt_id>` を実行すると、CLIは同じ `attempt_id` に `resend=1` を付けて送ります。最初の送信がすでに反映され、そのバージョンがライブであれば、サービスはもう一度反映せず、そのバージョンを `replayed: true` で返します。その後にさらに新しいバージョンがある場合は、`version_conflict` になります（2026-12-01に実環境で確認）。再送では、反映済みならライブ版が進んでいるため、更新前のバージョン比較を省きます。競合の検出はサービス側の `baseVersion` の確認に任せます。
+
+`replayed: true` の場合、CLIは返されたバージョンのファイルのSHA-256を取得し、今回送ったファイルと比べます。
+
+- 一致すれば、`.artifact-state.json` の基準を進めます。
+- 最初の送信の後にローカルのファイルを変更していた場合など、一致しないときやハッシュが取得できないときは、基準を進めません。`ok: false`、`error.code: replay_differs`、`local_state_saved: false` を返します。
+
+この場合、利用者は新しいディレクトリへpullしてから変更を比べます。
 
 ### 型付きArtifact
 
