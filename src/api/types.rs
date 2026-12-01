@@ -246,6 +246,6 @@ fn encode_path(path: &str) -> String {
 fn incomplete_create() -> Error {
     Error::OutcomeUnknown {
         attempt_id: None,
-        resendable: false,
+        retry: crate::error::Retry::None,
     }
 }

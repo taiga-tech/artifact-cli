@@ -29,7 +29,7 @@ pub enum Error {
     #[error("The write may or may not have been applied. Check artifact history before retrying.")]
     OutcomeUnknown {
         attempt_id: Option<String>,
-        resendable: bool,
+        retry: Retry,
     },
     /// The service answered that it refused the request for now or a limit was reached.
     #[error("{}", .kind.message())]
@@ -39,6 +39,33 @@ pub enum Error {
     },
     #[error("A file belongs to the artifact's type and cannot be changed here.")]
     TypeFileLocked,
+    #[error(
+        "The artifact's published version does not declare the capability this operation needs."
+    )]
+    NotDeclared,
+    #[error("Claude has already answered every request on this thread. A person must send it to Claude again before another reply.")]
+    AlreadyAnswered,
+}
+
+/// How a write with an unknown outcome can be retried safely.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Retry {
+    /// Not resendable: check state before acting again.
+    None,
+    /// `push --resend-attempt <attempt_id>` resends the same deploy attempt.
+    PushResend,
+    /// `comments reply --id <attempt_id>` resends the same reply.
+    CommentId,
+}
+
+impl Retry {
+    fn hint(self) -> &'static str {
+        match self {
+            Self::None => "Do not rerun the same command. Check artifact info, share, list or history to see whether the write was applied.",
+            Self::PushResend => "Do not rerun the same command. Check artifact history, or run push again with --resend-attempt <attempt_id> to resend this attempt safely.",
+            Self::CommentId => "Do not rerun the same command without --id. Run comments list --thread <thread> to see whether a Claude reply is there. If not, rerun comments reply with --id <attempt_id>; the same --id is not posted twice (the service answers replayed or summon_already_answered).",
+        }
+    }
 }
 
 /// Why the service refused a request without applying it.
@@ -90,12 +117,18 @@ impl Error {
             Self::OutcomeUnknown { .. } => "outcome_unknown",
             Self::Refused { kind, .. } => kind.code(),
             Self::TypeFileLocked => "type_file_locked",
+            Self::NotDeclared => "capability_not_declared",
+            Self::AlreadyAnswered => "summon_already_answered",
         }
     }
 
     pub fn exit_code(&self) -> i32 {
         match self {
-            Self::Validation(_) | Self::Config(_) | Self::TypeFileLocked => 2,
+            Self::Validation(_)
+            | Self::Config(_)
+            | Self::TypeFileLocked
+            | Self::NotDeclared
+            | Self::AlreadyAnswered => 2,
             Self::Auth(_) | Self::Http { status: 401 } => 3,
             Self::Conflict => 4,
             Self::OutcomeUnknown { .. } => 5,
@@ -111,16 +144,14 @@ impl Error {
             value["error"]["hint"] = json!("Run claude auth login using the same CLAUDE_CONFIG_DIR, then retry. This CLI does not refresh credentials.");
         }
         match self {
-            Self::OutcomeUnknown {
-                attempt_id,
-                resendable,
-            } => {
+            Self::NotDeclared => {
+                value["error"]["hint"] = json!(
+                    "Declare the capability (for example push --capability user), then retry."
+                );
+            }
+            Self::OutcomeUnknown { attempt_id, retry } => {
                 value["error"]["attempt_id"] = json!(attempt_id);
-                value["error"]["hint"] = json!(if *resendable {
-                    "Do not rerun the same command. Check artifact history, or run push again with --resend-attempt <attempt_id> to resend this attempt safely."
-                } else {
-                    "Do not rerun the same command. Check artifact info, share, list or history to see whether the write was applied."
-                });
+                value["error"]["hint"] = json!(retry.hint());
             }
             Self::Refused { kind, retry_after } => {
                 value["error"]["retry_after_seconds"] = json!(retry_after);

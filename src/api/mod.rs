@@ -1,6 +1,7 @@
 //! Frame protocol adapter. The production origins are fixed and redirects are disabled.
 
 mod artifacts;
+mod comments;
 mod contract;
 mod control;
 mod deploy;
@@ -20,6 +21,8 @@ mod types;
 #[cfg(test)]
 mod tests_artifacts;
 #[cfg(test)]
+mod tests_comments;
+#[cfg(test)]
 mod tests_contract;
 #[cfg(test)]
 mod tests_control;
@@ -31,6 +34,7 @@ mod tests_snapshot;
 mod tests_types;
 
 pub use artifacts::{ListOptions, Scope};
+pub use comments::validate_ref;
 pub use contract::{validate_capability_name, validate_contract_version};
 pub use deploy::Attempt;
 pub use models::{ArtifactMetadata, Deployment, RemoteAsset, Snapshot};
@@ -204,18 +208,18 @@ pub(crate) fn uncertain_write(error: Error) -> Error {
     match error {
         Error::Network | Error::Protocol(_) => Error::OutcomeUnknown {
             attempt_id: None,
-            resendable: false,
+            retry: crate::error::Retry::None,
         },
         Error::Http { status } if status == 408 || status >= 500 => Error::OutcomeUnknown {
             attempt_id: None,
-            resendable: false,
+            retry: crate::error::Retry::None,
         },
         Error::Refused {
             kind: crate::error::Refusal::ServiceUnavailable,
             ..
         } => Error::OutcomeUnknown {
             attempt_id: None,
-            resendable: false,
+            retry: crate::error::Retry::None,
         },
         other => other,
     }

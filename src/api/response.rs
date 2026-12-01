@@ -39,6 +39,8 @@ pub(super) fn classify(status: u16, retry_after: Option<u64>, body: &[u8]) -> Er
             Error::Auth("Claude Code login was rejected. Run claude auth login, then retry".into())
         }
         403 if has("client_update_required") => Error::OutsideContent,
+        403 | 404 if has("not_declared") => Error::NotDeclared,
+        409 if has("summon_already_answered") => Error::AlreadyAnswered,
         409 if has("publish_settling") => Error::Refused {
             kind: Refusal::PublishSettling,
             retry_after,
@@ -104,7 +106,25 @@ mod tests {
 
     #[test]
     fn statuses_map_to_stable_codes_and_exit_codes() {
-        let cases: [(u16, &str, &str, i32); 12] = [
+        let cases: [(u16, &str, &str, i32); 15] = [
+            (
+                409,
+                r#"{"error":"summon_already_answered"}"#,
+                "summon_already_answered",
+                2,
+            ),
+            (
+                403,
+                r#"{"error":"not_declared"}"#,
+                "capability_not_declared",
+                2,
+            ),
+            (
+                404,
+                r#"{"error":{"code":"not_declared"}}"#,
+                "capability_not_declared",
+                2,
+            ),
             (401, "", "authentication_required", 3),
             (
                 403,

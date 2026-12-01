@@ -77,7 +77,7 @@ async fn create_from_type_reports_incomplete_responses() {
     assert!(matches!(
         error,
         Error::OutcomeUnknown {
-            resendable: false,
+            retry: crate::error::Retry::None,
             ..
         }
     ));

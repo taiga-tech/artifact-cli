@@ -93,7 +93,7 @@ pub(super) async fn rollback(
         .map_err(|error| match error {
             Error::OutcomeUnknown { attempt_id, .. } => Error::OutcomeUnknown {
                 attempt_id,
-                resendable: false,
+                retry: crate::error::Retry::None,
             },
             other => other,
         })?;
