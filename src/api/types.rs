@@ -101,6 +101,147 @@ impl ApiClient {
     }
 }
 
+impl ApiClient {
+    /// A type's details: its release and the files it ships (no URLs or tokens).
+    pub async fn type_info(&self, type_id: &str) -> Result<Value> {
+        let id = artifact_id(type_id)?;
+        let raw = self
+            .request(
+                Method::GET,
+                &format!("/api/frame/types/{id}"),
+                None,
+                HeaderMap::new(),
+            )
+            .await?;
+        let files: Vec<Value> = raw
+            .get("files")
+            .and_then(Value::as_array)
+            .map(|files| {
+                files
+                    .iter()
+                    .filter_map(|file| {
+                        let path = file.get("path").and_then(Value::as_str)?;
+                        crate::files::validate_path(path).ok()?;
+                        Some(json!({
+                            "path": path,
+                            "size": file.get("size").and_then(Value::as_u64),
+                            "content_type": file.get("content_type").or_else(|| file.get("contentType")).and_then(Value::as_str),
+                        }))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut info = json!({
+            "type_id": id,
+            "release": raw.pointer("/release/version").and_then(Value::as_str),
+            "files": files,
+        });
+        for key in ["title", "description"] {
+            if let Some(value) = raw.get(key).and_then(Value::as_str) {
+                info[key] = json!(value);
+            }
+        }
+        if let Some(url) = raw
+            .get("url")
+            .and_then(Value::as_str)
+            .filter(|url| url.starts_with("https://claude.ai/"))
+        {
+            info["url"] = json!(url);
+        }
+        Ok(info)
+    }
+
+    /// A text file the type ships, such as its SKILL.md.
+    pub async fn type_file(&self, type_id: &str, path: &str) -> Result<Value> {
+        let id = artifact_id(type_id)?;
+        crate::files::validate_path(path)?;
+        let raw = self
+            .request(
+                Method::GET,
+                &format!("/api/frame/types/{id}/files/{}", encode_path(path)),
+                None,
+                HeaderMap::new(),
+            )
+            .await?;
+        let text = raw
+            .get("text")
+            .and_then(Value::as_str)
+            .ok_or_else(|| Error::Protocol("The type file has no text".into()))?;
+        Ok(json!({
+            "type_id": id,
+            "path": path,
+            "text": text,
+            "truncated": raw.get("truncated").and_then(Value::as_bool).unwrap_or(false),
+            "chars": raw.get("chars").and_then(Value::as_u64),
+            "size_bytes": raw.get("size_bytes").and_then(Value::as_u64),
+        }))
+    }
+
+    /// Artifacts made from a type. `scope` is mine, shared or all.
+    pub async fn type_instances(&self, type_id: &str, limit: u32, scope: &str) -> Result<Value> {
+        let id = artifact_id(type_id)?;
+        if !(1..=200).contains(&limit) {
+            return Err(Error::Validation("Limit must be between 1 and 200".into()));
+        }
+        let mut path = format!("/api/frame/types/{id}/instances?limit={limit}");
+        match scope {
+            "all" => {}
+            "mine" | "shared" => path.push_str(&format!("&rel={scope}")),
+            _ => {
+                return Err(Error::Validation(
+                    "Scope must be mine, shared or all".into(),
+                ))
+            }
+        }
+        let raw = self
+            .request(Method::GET, &path, None, HeaderMap::new())
+            .await?;
+        let entries = raw
+            .get("instances")
+            .and_then(Value::as_array)
+            .ok_or_else(|| Error::Protocol("API returned an invalid instance list".into()))?;
+        let mut instances = Vec::new();
+        let mut skipped = 0;
+        for entry in entries {
+            let Some(artifact) = entry
+                .get("slug")
+                .or_else(|| entry.get("id"))
+                .and_then(Value::as_str)
+                .and_then(|slug| artifact_id(slug).ok())
+            else {
+                skipped += 1;
+                continue;
+            };
+            let mut row = json!({"artifact_id": artifact, "artifact_url": artifact_url(&artifact)});
+            for (from, to) in [
+                ("title", "title"),
+                ("rel", "relation"),
+                ("created_at", "created_at"),
+                ("published_at", "published_at"),
+            ] {
+                if let Some(value) = entry.get(from).and_then(Value::as_str) {
+                    row[to] = json!(value);
+                }
+            }
+            instances.push(row);
+        }
+        Ok(json!({"type_id": id, "instances": instances, "skipped_entries": skipped}))
+    }
+}
+
+/// Percent-encode each segment of an already validated relative path.
+fn encode_path(path: &str) -> String {
+    let mut out = String::new();
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
 /// The artifact may already exist; `list` shows whether it does.
 fn incomplete_create() -> Error {
     Error::OutcomeUnknown {

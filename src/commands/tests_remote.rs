@@ -49,6 +49,7 @@ fn push_options(directory: &TempDir) -> publish::PushOptions {
         base_version: None,
         dry_run: false,
         resend_attempt: None,
+        declaration: None,
     }
 }
 
@@ -82,6 +83,7 @@ async fn create_saves_remote_id_and_synchronization_baseline() {
         Some("Example".into()),
         None,
         false,
+        None,
     )
     .await
     .unwrap();
@@ -114,6 +116,7 @@ async fn privacy_failure_preserves_created_id_and_does_not_repeat_post() {
         Some("Example".into()),
         None,
         false,
+        None,
     )
     .await
     .unwrap();

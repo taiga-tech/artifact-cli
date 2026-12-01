@@ -1,5 +1,5 @@
 //! Listing, access state, sharing members, rename and pins.
-use super::publish::validate_label;
+use super::payload::validate_label;
 use super::{target, Context};
 use crate::api::{Access, ListOptions, MemberChange, Scope};
 use crate::error::Result;

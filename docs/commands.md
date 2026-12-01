@@ -43,7 +43,8 @@
 | `rename` | あり | なし | タイトルの変更（新しいバージョン） |
 | `pin` / `unpin` | あり | なし | サイドバーのピン留め |
 | `init` | なし | 設定 | なし |
-| `types` | 読み取り | なし | なし |
+| `types` / `types show` / `types read` / `types instances` | 読み取り | なし | なし |
+| `contract` | 読み取り | なし | なし |
 | `create --dry-run` | なし | なし | なし |
 | `create` | あり | 設定・同期状態 | 新規作成・閲覧権限の設定 |
 | `create --type TYPE --output DIR` | あり | 取得ファイル・設定・同期状態 | 型からの新規作成・閲覧権限の設定 |
@@ -143,9 +144,16 @@ artifact types
 artifact types --query slides
 artifact create --type Slides --title "Q4 review" --output ./q4-deck
 artifact create --type "$TYPE_ID" --output ./design-system --dry-run
+artifact types show Slides
+artifact types read Slides SKILL.md
+artifact types instances Slides --scope mine --limit 20
 ```
 
 - `types`: CLIは作成できる型の `type_id`、`title`、`description` を表示します。`--query` は名前や説明で絞り込みます。IDとして不正な項目は表示せず、件数を `skipped_entries` に返します。
+- `types show TYPE`: 型のリリース（`release`）と、型に含まれるファイルの `path`・`size`・`content_type` を表示します。
+- `types read TYPE PATH`: 型に含まれるテキストファイル（例：`SKILL.md`）の内容を `text` に入れて返します。サービスが途中までしか返さなかった場合は `truncated: true` になります。`PATH` には、`..` などを含まない安全な相対パスだけを指定できます。
+- `types instances TYPE`: その型から作られたArtifactを返します。`--scope mine|shared|all`（既定値は `all`）と `--limit`（1〜200、既定値は50）を指定できます。
+- `TYPE` には `type_id`、または名前を指定できます。サブコマンドと `--query` は同時に指定できません。
 - `--type`: 利用者は `type_id`、または `types` が表示する名前（大文字・小文字を区別しない完全一致）を指定します。`PATH` と `--label` とは同時に指定できません。
 - `--output`: 必須です。CLIは作成したArtifactをこの新しいディレクトリへ `pull` します。CLIは通信前に、このディレクトリが存在しないことと親ディレクトリが存在することを確認します。
 - `--title`: 省略時、CLIは `--output` のディレクトリ名を使います。
@@ -154,6 +162,52 @@ artifact create --type "$TYPE_ID" --output ./design-system --dry-run
 CLIは作成リクエストに毎回新しい冪等キーを付けます。CLIは作成後に閲覧権限を所有者のみに設定・確認し、続けて `--output` へ取得します。作成直後のArtifactは型のファイルだけを持ちます。利用者は型の `SKILL.md` に従ってArtifact自身のファイル（例: `project/` 以下）を追加し、`push` で反映します（[型付きArtifact](#型付きartifact)）。CLIはファイルの中身が型の形式に合っているかを検証しません。
 
 作成後の権限確認や取得に失敗した場合、CLIは `ok: false`、`remote_created: true` と作成済みの `artifact_id` を返します。利用者は作成を繰り返さず、そのIDで `share` や `pull` を実行します。
+
+## 実行環境の仕様（contract）
+
+```bash
+artifact contract
+artifact contract 0.2.99 --prompt
+artifact contract --defs db user
+artifact contract --defs
+```
+
+contractは、Artifactのページ内で使える機能と、その使い方を定めた仕様です。管理用APIの仕様ではありません。
+
+- `VERSION`：`latest`（既定値）、または `0.2.99` のようなバージョンを指定します。結果の `version` は解決後のバージョンです。
+- 結果には次の項目が含まれます。
+  - `capabilities`：ページが宣言できる機能の名前
+  - `core`：常に使える機能
+  - `claude`：`claude.use` の型定義があるかどうか
+- `--prompt`：ページ作成者向けの説明文を `prompt` に入れて返します。
+- `--defs [NAME...]`：TypeScriptの型定義を `definitions: {名前: 本文}` で返します。名前を省略すると、`claude` とすべての機能について返します。contractにない名前を指定するとエラーになります。`--prompt` とは同時に指定できません。`--defs` は複数の値を取るため、バージョンは `contract 0.2.99 --defs db` のように先に書きます。
+
+CLIはファイルを書き込みません。型定義を保存する場合は、JSONから取り出して書き込みます。
+
+## 機能の宣言
+
+```bash
+artifact create ./dist --capability db --capability 'user={}'
+artifact push --capability db --capability downloads
+artifact push --contract latest --capability db
+artifact push --clear-capabilities
+```
+
+ページが `claude.use(...)` で使う機能（`db`、`user`、`downloads` など）は、公開時に宣言します。`create`（`--type` を付けない場合）と `push` で、次のフラグを使えます。
+
+- `--capability NAME[=JSON]`：宣言する機能を指定します。繰り返し指定できます。設定はJSONのオブジェクトで、省略時は `{}` です。設定の合計は64 KiBまでです。**指定すると、保存済みの宣言はこの内容に置き換わります**。たとえば `db` と `user` を宣言済みのArtifactに `--capability db` だけを指定すると、`user` は外れます（2026-12-02に実環境で確認）。
+- `--clear-capabilities`：宣言をすべて外します。`--capability` とは同時に指定できません。
+- `--contract VERSION|latest`：宣言の基準にするcontractを指定します。`--contract` だけを指定した場合、保存済みの宣言は変わりません（2026-12-02に実環境で確認）。
+
+いずれのフラグも指定しない場合、CLIは宣言を送りません。そのためサービスは保存済みの宣言を維持します。`rollback` と `watch` も宣言を送りません。
+
+フラグを指定した場合の処理は次のとおりです。
+
+1. 使うcontractを決めます。`--contract` を指定していればそれを使います。指定していなければ、既存のArtifactでは保存済みのcontractを使い、それもなければ `latest` を使います。
+2. そのcontractにない機能名は、送信前にエラーにします。
+3. 結果の `declaration` に、使ったcontractと宣言した機能名を出力します。
+
+`--dry-run` は通信しないため、contractとの照合を行いません（`contract_checked: false`）。
 
 ## ファイルの取得
 

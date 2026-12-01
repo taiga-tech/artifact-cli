@@ -47,6 +47,7 @@ fn options(directory: &TempDir, attempt: &str, dry_run: bool) -> publish::PushOp
         base_version: None,
         dry_run,
         resend_attempt: Some(attempt.into()),
+        declaration: None,
     }
 }
 
@@ -260,6 +261,14 @@ mod typed {
             .unwrap();
         assert_eq!(result["restored"], "files_only");
         assert!(result["message"].as_str().unwrap().contains("database"));
+        // Rollback keeps the stored capability declaration: it never sends one.
+        let requests = server.received_requests().await.unwrap();
+        let deploy = requests
+            .iter()
+            .find(|r| r.url.path() == "/api/frame/deploy/direct")
+            .unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&deploy.body).unwrap();
+        assert!(body.get("capabilities").is_none() && body.get("contract").is_none());
     }
 
     #[tokio::test]

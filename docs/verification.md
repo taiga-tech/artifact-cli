@@ -70,6 +70,29 @@ RustSecデータベースの参照コミットは `ea5dfbd1213db9152043a034f2838
 4. `share <ID> --remove <UUID> --yes` を実行し、削除されたことを確かめる。
 5. 検証用Artifactを削除する。
 
+## 2026年12月2日：#4 型の詳細と実行環境の仕様
+
+`mise run check` は成功しました（テスト131件）。
+
+| 手順 | 結果 |
+| --- | --- |
+| `contract` | `0.2.99` に解決した。15個の機能名と `core`、`claude: true` が返った |
+| `contract 0.2.99 --prompt` / `--defs db` / `--defs` | 説明文（約18,000文字）と型定義をテキストで取得した。`--defs` は `claude` とすべての機能を返した |
+| `types show Slides` | `release`、`url`、41個のファイルの一覧を返した |
+| `types read Slides SKILL.md` | 本文を返した（`truncated: false`） |
+| `types instances Slides --scope mine --limit 5` | 5件を返した |
+| `create --capability db --capability user`（検証用） | `access.capabilities` が `db`・`user`、contractは `0.2.99` になった |
+| フラグなしで `push` | 宣言は `db`・`user` のまま残った |
+| `push --clear-capabilities` | 宣言が消えた（`access.capabilities` が返らなくなった） |
+| `delete --yes` | 削除後、`info` は `404` を返した |
+| 2つ目の検証用Artifactを `db`・`user` で作成し、`push --capability db` | 宣言は `db` だけになった（置き換え） |
+| 続けて `push --contract 0.2.99` だけ | 宣言は `db` のまま変わらなかった |
+| 2つ目の検証用Artifactを `delete --yes` | 削除後、`info` は `404` を返した |
+
+`watch` が宣言を送らないことは、構造上の保証だけです（`watch` は宣言を持たない更新処理を使います）。`watch` はカレントディレクトリを使うので、並列に動くテストでは扱いにくく、送信内容を検査するテストはありません。
+
+読み取りは既存の型だけで行いました。書き込みは、この確認のために作ったArtifactだけで行いました。
+
 ## ソースコードの検査
 
 利用者は `Cargo.toml` と `mise.toml` があるディレクトリで次のコマンドを実行できます。

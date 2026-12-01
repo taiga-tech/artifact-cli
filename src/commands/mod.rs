@@ -1,11 +1,15 @@
 mod create_type;
+mod declare;
 mod local;
 mod manage;
+mod payload;
 mod publish;
 mod read;
 mod sync;
 #[cfg(test)]
 mod tests_create_type;
+#[cfg(test)]
+mod tests_declare;
 #[cfg(test)]
 mod tests_remote;
 #[cfg(test)]
@@ -17,6 +21,7 @@ mod tests_typed;
 #[cfg(test)]
 mod tests_typed_pull;
 mod typed;
+mod types_cmd;
 mod watch;
 
 use crate::api::{artifact_id, ApiClient};
@@ -64,7 +69,12 @@ pub async fn run(cli: Cli) -> Result<Value> {
             source,
             title,
         } => local::init(&target, &source, title),
-        Command::Types { query } => context.client()?.types(query.as_deref()).await,
+        Command::Types { query, action } => types_cmd::run(&context, query, action).await,
+        Command::Contract {
+            version,
+            prompt,
+            defs,
+        } => types_cmd::contract(&context, &version, prompt, defs).await,
         Command::Create {
             artifact_type: Some(type_input),
             output: Some(output),
@@ -77,8 +87,12 @@ pub async fn run(cli: Cli) -> Result<Value> {
             title,
             label,
             dry_run,
+            declaration,
             ..
-        } => publish::create(&context, &source, title, label, dry_run).await,
+        } => {
+            let declaration = declare::Declaration::parse(&declaration)?;
+            publish::create(&context, &source, title, label, dry_run, declaration).await
+        }
         Command::Pull {
             target,
             output,
@@ -92,7 +106,9 @@ pub async fn run(cli: Cli) -> Result<Value> {
             base_version,
             dry_run,
             resend_attempt,
+            declaration,
         } => {
+            let declaration = declare::Declaration::parse(&declaration)?;
             publish::push(
                 &context,
                 publish::PushOptions {
@@ -103,6 +119,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
                     base_version,
                     dry_run,
                     resend_attempt,
+                    declaration,
                 },
             )
             .await

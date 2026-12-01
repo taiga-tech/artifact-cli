@@ -53,11 +53,26 @@ pub enum Command {
         #[arg(long)]
         title: Option<String>,
     },
-    /// List the artifact types available to `create --type`.
+    /// List the artifact types available to `create --type`, or inspect one.
+    #[command(args_conflicts_with_subcommands = true)]
     Types {
         /// Filter types by text in their title or description.
         #[arg(long)]
         query: Option<String>,
+        #[command(subcommand)]
+        action: Option<TypeAction>,
+    },
+    /// Show the runtime contract: capabilities a page can declare, the author guide, or TypeScript definitions.
+    Contract {
+        /// A contract version such as 0.2.47.
+        #[arg(default_value = "latest")]
+        version: String,
+        /// Include the page-author guide.
+        #[arg(long, conflicts_with = "defs")]
+        prompt: bool,
+        /// Include TypeScript definitions for these names (default: claude and every capability).
+        #[arg(long, num_args = 0.., value_name = "NAME")]
+        defs: Option<Vec<String>>,
     },
     /// Create a new artifact from HTML or a prebuilt static directory, or from a type.
     Create {
@@ -72,12 +87,14 @@ pub enum Command {
             long = "type",
             value_name = "TYPE",
             requires = "output",
-            conflicts_with = "source"
+            conflicts_with_all = ["source", "capabilities", "clear_capabilities", "contract"]
         )]
         artifact_type: Option<String>,
         /// New directory to pull the created typed artifact into.
         #[arg(long, requires = "artifact_type")]
         output: Option<PathBuf>,
+        #[command(flatten)]
+        declaration: DeclarationArgs,
         /// Validate files without credentials, network access or local writes.
         #[arg(long)]
         dry_run: bool,
@@ -109,6 +126,8 @@ pub enum Command {
         /// Resend a push whose outcome was unknown, using the attempt_id it reported.
         #[arg(long, value_name = "ATTEMPT_ID", conflicts_with = "dry_run")]
         resend_attempt: Option<String>,
+        #[command(flatten)]
+        declaration: DeclarationArgs,
     },
     /// Show hashes that changed since the last pull/create/push (offline).
     Status,
@@ -177,4 +196,39 @@ pub enum Command {
         #[arg(long)]
         once: bool,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TypeAction {
+    /// Show a type's release and the files it ships.
+    Show { r#type: String },
+    /// Print a text file the type ships, such as SKILL.md.
+    Read { r#type: String, path: String },
+    /// List artifacts made from a type.
+    Instances {
+        r#type: String,
+        #[arg(long, value_parser = ["mine", "shared", "all"], default_value = "all")]
+        scope: String,
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=200))]
+        limit: u32,
+    },
+}
+
+/// Runtime capabilities declared on publish. Without these flags nothing is
+/// sent and the stored declaration is kept.
+#[derive(Debug, Default, clap::Args)]
+pub struct DeclarationArgs {
+    /// Declare a capability the page uses: NAME or NAME=JSON_OBJECT (repeatable). Replaces the stored set.
+    #[arg(
+        long = "capability",
+        value_name = "NAME[=JSON]",
+        conflicts_with = "clear_capabilities"
+    )]
+    pub capabilities: Vec<String>,
+    /// Remove every declared capability.
+    #[arg(long)]
+    pub clear_capabilities: bool,
+    /// Contract version for the declaration (default: the stored one, else latest).
+    #[arg(long, value_name = "VERSION")]
+    pub contract: Option<String>,
 }
