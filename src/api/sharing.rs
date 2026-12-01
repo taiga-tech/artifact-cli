@@ -5,7 +5,8 @@ use reqwest::{
 };
 use serde_json::{json, Value};
 
-use super::{artifact_id, ApiClient};
+use super::sharing_change::{applied, patch_body};
+use super::{artifact_id, uncertain_write, ApiClient, MemberChange};
 
 impl ApiClient {
     pub async fn sharing(&self, id: &str) -> Result<Value> {
@@ -52,17 +53,8 @@ impl ApiClient {
                 ));
             }
         }
-        let revision = current
-            .get("version")
-            .and_then(Value::as_str)
-            .filter(|v| !v.is_empty())
-            .ok_or_else(|| Error::Protocol("Sharing settings have no version".into()))?;
         let mut headers = HeaderMap::new();
-        headers.insert(
-            IF_MATCH,
-            HeaderValue::from_str(revision)
-                .map_err(|_| Error::Protocol("Invalid sharing revision".into()))?,
-        );
+        headers.insert(IF_MATCH, revision(&current)?);
         let target_users = if mode == "owner" { Vec::new() } else { users };
         self.request(
             Method::PATCH,
@@ -70,7 +62,8 @@ impl ApiClient {
             Some(&json!({"read":{"mode":mode,"users":target_users}})),
             headers,
         )
-        .await?;
+        .await
+        .map_err(uncertain_write)?;
         let updated = self
             .request(Method::GET, &path, None, HeaderMap::new())
             .await?;
@@ -83,10 +76,62 @@ impl ApiClient {
         Ok(after)
     }
 
+    /// Add or remove people by account UUID, with the read revision as `If-Match`.
+    pub async fn set_members(&self, id: &str, change: &MemberChange) -> Result<Value> {
+        let id = artifact_id(id)?;
+        let path = format!("/api/frame/perm/{id}");
+        let current = self
+            .request(Method::GET, &path, None, HeaderMap::new())
+            .await?;
+        let Some(body) = patch_body(&current, change)? else {
+            let mut unchanged = public_sharing(&id, &current)?;
+            unchanged["changed"] = json!(false);
+            return Ok(unchanged);
+        };
+        let mut headers = HeaderMap::new();
+        headers.insert(IF_MATCH, revision(&current)?);
+        self.request(Method::PATCH, &path, Some(&body), headers)
+            .await
+            .map_err(uncertain_write)?;
+        let updated = self
+            .request(Method::GET, &path, None, HeaderMap::new())
+            .await?;
+        if !applied(&updated, change)? {
+            return Err(Error::Protocol("The sharing change could not be confirmed; check the artifact Share menu before retrying".into()));
+        }
+        let mut after = public_sharing(&id, &updated)?;
+        after["changed"] = json!(true);
+        Ok(after)
+    }
+
     pub async fn ensure_private(&self, id: &str) -> Result<()> {
         self.set_sharing(id, "owner").await?;
         Ok(())
     }
+}
+
+fn revision(current: &Value) -> Result<HeaderValue> {
+    let revision = current
+        .get("version")
+        .and_then(Value::as_str)
+        .filter(|v| !v.is_empty())
+        .ok_or_else(|| Error::Protocol("Sharing settings have no version".into()))?;
+    HeaderValue::from_str(revision).map_err(|_| Error::Protocol("Invalid sharing revision".into()))
+}
+
+/// Account IDs for display. Only string entries are shown; changes use the
+/// strict parser in `sharing_change` and refuse unexpected shapes.
+fn listed(value: Option<&Value>) -> Vec<String> {
+    value
+        .and_then(Value::as_array)
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::to_ascii_lowercase)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn read_users(value: &Value) -> Result<Vec<Value>> {
@@ -127,5 +172,14 @@ fn public_sharing(id: &str, value: &Value) -> Result<Value> {
         "read_mode_frozen":value.get("readModeFrozen").and_then(Value::as_bool).unwrap_or(false),
         "assignable_modes":assignable,
         "revision":value.get("version").and_then(Value::as_str),
+        "owner_account":value.get("owner_account").and_then(Value::as_str),
+        "users":listed(value.pointer("/read/users")),
+        "viewers":listed(value.get("viewers")),
+        "commenters":listed(value.get("commenters")),
+        "editors":listed(value.get("editors")),
+        "org_read_level":value.get("orgReadLevel").and_then(Value::as_str),
+        "write_mode":value.pointer("/write/mode").and_then(Value::as_str),
+        "viewers_enabled":value.get("viewersEnabled").and_then(Value::as_bool).unwrap_or(false),
+        "commenters_enabled":value.get("commentersEnabled").and_then(Value::as_bool).unwrap_or(false),
     }))
 }

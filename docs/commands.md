@@ -26,7 +26,7 @@
 | `6` | サービスが一時的に拒否した、または上限に達したと応答した | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit` |
 
 - `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
-- 終了コード6のエラー：サービスが `Retry-After` を返した場合は `retry_after_seconds` を、`plan_limit` の場合は上限の種類を `limit` に出力します。CLIは自動で再試行しません。deployの503は反映されたかを判断できないため、終了コード6ではなく `outcome_unknown` として扱います。
+- 終了コード6のエラー：サービスが `Retry-After` を返した場合は `retry_after_seconds` を、`plan_limit` の場合は上限の種類を `limit` に出力します。CLIは自動で再試行しません。deploy・共有設定の変更・削除・名前変更・ピン留めといった書き込みの503は、反映されたかを判断できないため、終了コード6ではなく `outcome_unknown` として扱います。
 - `type_file_locked`：型が管理するファイルを変更しようとしてサービスに拒否されました。Artifact自身のファイルだけを変更してください。
 - CLIはエラー応答の本文を表示しません。読み取るのは、機械で判定できる短いコードと `Retry-After` だけです。
 
@@ -39,6 +39,9 @@
 | `list` / `info` / `history` | 読み取り | なし | なし |
 | `share` | 読み取り | なし | なし |
 | `share --mode MODE --yes` | あり | なし | 閲覧権限の変更 |
+| `share --add/--remove UUID --yes` | あり | なし | 共有するメンバーの変更 |
+| `rename` | あり | なし | タイトルの変更（新しいバージョン） |
+| `pin` / `unpin` | あり | なし | サイドバーのピン留め |
 | `init` | なし | 設定 | なし |
 | `types` | 読み取り | なし | なし |
 | `create --dry-run` | なし | なし | なし |
@@ -64,13 +67,40 @@
 artifact doctor
 artifact doctor --online
 artifact list
+artifact list --scope mine --limit 50
+artifact list --page-token "$NEXT_PAGE_TOKEN"
+artifact list --pinned
 artifact info "$ARTIFACT_ID"
 artifact history "$ARTIFACT_ID"
 ```
 
-`list` は作成元のサーフェス（`code`、`chat`、`cowork`、`design` など）で絞り込まず、共有されたArtifactも含めて表示します。各項目の `source_surface` と `relation` で区別できます。`artifact_url` は作成元を問わず `https://claude.ai/artifact/<UUID>` です。`gallery_url` はClaude CodeのArtifactギャラリーを指します。CLIはIDとして不正な項目を表示せず、その件数を `skipped_entries` に返します。`list --limit` の範囲は1〜1000、既定値は1000です。APIはページ送り用のカーソルを返さず、`limit` 以下の全件を1回で返します。
+`list` は作成元のサーフェス（`code`、`chat`、`cowork`、`design` など）で絞り込まず、共有されたArtifactも含めて表示します。共有されたものかどうかは各項目の `relation` で区別できます。`artifact_url` は作成元を問わず `https://claude.ai/artifact/<UUID>` です。`gallery_url` はClaude CodeのArtifactギャラリーを指します。CLIはIDとして不正な項目を表示せず、その件数を `skipped_entries` に返します。`list` の引数と出力は次のとおりです。
+
+- `--limit`：返す件数の上限です。範囲は1〜1000、既定値は1000です。
+- `--scope mine|shared|all`：自分のArtifact、共有されたArtifact、またはその両方を返します。既定値は `all` です。
+- `--pinned`：サイドバーにピン留めしたArtifactだけを返します。
+- `--page-token`：前回の結果の `next_page_token` を渡すと、その続きから返します。
+
+`--scope mine|shared`、`--pinned`、`--page-token` のいずれも指定しない場合、CLIはこれまでどおりページ送りのない一覧（`/api/frame/frames`）を使います。この一覧には `source_surface`、`label`、`owner_email`、閲覧数が含まれます（`source: "frames"`）。
+
+いずれかを指定すると、CLIはページ送りに対応した一覧（`/api/frame/artifacts`、`source: "artifacts"`）から1回あたり200件までを読み、`--limit` に届くまで続きのページを読みます。
+
+- 上限に届いたときにまだ続きがあれば、`next_page_token` を返します。
+- 1ページの途中で上限に届いたときは、その続きをトークンで指定できないため、`truncated: true` を返します。
+
+この一覧をアカウントが使えない場合（400・403・404）は、`--page-token` を指定していなければ、ページ送りのない一覧（`/api/frame/frames`）に切り替えます。このとき `source` は `frames` です。`frames` の一覧はピン留めの情報を含まないため、`--pinned` を指定していればエラーにします。
+
+ページ送りに対応した一覧の各項目には、`pinned`、`type_title`、`audience`、`owner_account`、`created_at` が含まれます。`source_surface`、`label`、`owner_email`、閲覧数は、サービスが返した場合だけ含まれます。2026-12-02の確認時、この一覧はこれらを返しませんでした。同じ確認で、既定の一覧とこの一覧は同じ39件のArtifactを返しました。
 
 組織外で書かれた内容を含む共有Artifactでは、サービスが内容をClaude Codeにだけ返します。CLIはこの拒否を `outside_content_restricted` として返します。CLIはClaude Codeを名乗ってこの制限を回避しません。利用者はブラウザかClaude Codeで開きます。
+
+`info` の `access` には、閲覧状態として次の項目が入ります。
+
+- `public`
+- `contract`（実行環境の仕様のバージョン）
+- `capabilities`（宣言している機能の名前）
+
+この取得に失敗しても `info` 自体は成功し、`access: null` と `access_error.code` を返します。`history` の各バージョンには `note` も含まれます。過去の内容は `pull --version` で取得します。
 
 `info` と `history` はIDまたはURLを省略できます。その場合、CLIは現在のディレクトリから親方向に `.artifact.toml` を探します。探索はGitリポジトリの境界で停止します。
 
@@ -209,7 +239,7 @@ artifact rollback --to-version '復元するバージョン' --base-version '現
 - `--label`: 利用者は復元により作成されるバージョンへラベルを付けられます。
 - `--dry-run`: CLIは履歴と元ファイルを取得・検証しますが、アップロードしません。
 
-CLIは過去の内容を新しいバージョンとして配信し、既存の履歴を保持します。型付きArtifactでは、現在の配信版で型が管理するファイルを除き、復元元バージョンのArtifact自身のファイルだけを送ります（`type_files_excluded`）。過去バージョンの詳細情報には型の目印（`src`）が付かない場合があるため、CLIは現在の配信版の詳細情報で判定します。CLIはローカルファイルと同期状態を変更しません。利用者は復元後の内容を新しいディレクトリへ `pull` してから編集を続けます。
+CLIは過去の内容を新しいバージョンとして配信し、既存の履歴を保持します。戻るのはファイルだけです（`restored: "files_only"`）。DB、共有設定、アップロード済みデータは現在の状態のままです。型付きArtifactでは、現在の配信版で型が管理するファイルを除き、復元元バージョンのArtifact自身のファイルだけを送ります（`type_files_excluded`）。過去バージョンの詳細情報には型の目印（`src`）が付かない場合があるため、CLIは現在の配信版の詳細情報で判定します。CLIはローカルファイルと同期状態を変更しません。利用者は復元後の内容を新しいディレクトリへ `pull` してから編集を続けます。
 
 ## 共有設定
 
@@ -217,14 +247,30 @@ CLIは過去の内容を新しいバージョンとして配信し、既存の�
 artifact share
 artifact share "$ARTIFACT_ID" --mode private --yes
 artifact share "$ARTIFACT_ID" --mode org --yes
+artifact share "$ARTIFACT_ID" --add "$ACCOUNT_UUID" --access view --yes
+artifact share "$ARTIFACT_ID" --remove "$ACCOUNT_UUID" --yes
 ```
 
 - `[ID]`: 利用者は対象IDまたはURLを指定できます。省略時、CLIはプロジェクト設定を使います。
 - `--mode private`: CLIは所有者だけが閲覧できる設定に変更し、個別に追加した閲覧者を外します。
 - `--mode org`: CLIは組織向けの閲覧設定へ変更します。CLIは既存の個別閲覧者の記録を保持します。
-- `--yes`: 利用者は共有設定の変更時にこの引数を指定します。
+- `--add ACCOUNT_UUID`: 指定した人と共有します。繰り返し指定できます。
+- `--remove ACCOUNT_UUID`: 指定した人との共有をやめます。繰り返し指定できます。
+- `--access view|comment`: `--add` で追加した人の権限です。既定値は `comment` です。`view` は、サービスが閲覧のみの共有を許可している場合（`viewers_enabled: true`）に使えます。
+- `--yes`: 利用者は共有設定の変更時にこの引数を指定します。`--add` と `--remove` でも必須です。
 
-`--mode` を省略した場合、CLIは設定を読み取るだけです。CLIはサーバーが示した変更可能な範囲を確認し、変更後の状態を再取得します。サーバー側で共有設定が固定されている場合、CLIは変更を行いません。
+人はclaude.aiのアカウントUUIDで指定します。メールアドレスからUUIDを調べる手段はありません。`--add` / `--remove` は `--mode` と同時に指定できません。公開設定（`public`）のArtifactでは、先に `--mode` で範囲を狭めます。所有者自身は追加しません。
+
+変更しない場合、CLIは設定を読み取るだけです。
+
+表示には次の項目が含まれます。
+
+- `users`、`viewers`、`commenters`、`editors`
+- `org_read_level`、`write_mode`
+- `viewers_enabled`、`commenters_enabled`
+- `owner_account`
+
+メンバーの変更では、CLIは読み取った設定の `version` を `If-Match` に付けて送ります。間に別の変更があれば、`version_conflict` で止まります。変更が不要ならPATCHを送らず、`changed: false` を返します。送った後は設定を読み直し、追加・削除が反映されたことを確認します。CLIはサーバーが示した変更可能な範囲を確認し、変更後の状態を再取得します。サーバー側で共有設定が固定されている場合、CLIは変更を行いません。
 
 ## ファイル変更の監視
 
@@ -248,8 +294,15 @@ CLIは反映のたびに認証情報を読み直し、通常の `push` と同じ
 artifact open
 artifact open "$ARTIFACT_ID" --print
 artifact delete "$ARTIFACT_ID" --yes
+artifact rename "$ARTIFACT_ID" "New title"
+artifact pin "$ARTIFACT_ID"
+artifact unpin "$ARTIFACT_ID"
 ```
 
 `open` は固定形式のArtifact URL（`https://claude.ai/artifact/<UUID>`）を構築します。`--print` はブラウザを起動しません。
+
+`rename` はタイトルを変更します。サービスはこれを新しいバージョンとして記録するので、結果の `version` が新しいバージョンになります。それより前にpullしたディレクトリからpushすると `version_conflict` になるため、新しいディレクトリへpullし直します。`pin` / `unpin` はclaude.aiのサイドバーへのピン留めを切り替えます。
+
+`delete`、`rename`、`pin` / `unpin`、`share` の変更で通信断や5xxが起きたときは、変更が反映されたか分からないため `outcome_unknown`（終了コード5）を返します。この場合は `info`・`share`・`list` で状態を確かめてから、必要なら実行し直します。
 
 `delete` は明示したIDまたはURLと `--yes` の両方を要求します。CLIは省略したIDを設定から補いません。CLIはローカルのHTMLや設定ファイルを削除しません。

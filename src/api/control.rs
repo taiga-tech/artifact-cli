@@ -108,7 +108,7 @@ impl ApiClient {
             validate_version(version)?;
             let mut item = json!({"version":version,"current":version == live});
             if let Some(metadata) = raw.get("versions").and_then(|v| v.get(version)) {
-                for key in ["title", "label", "created_at"] {
+                for key in ["title", "label", "note", "created_at"] {
                     if let Some(value) = metadata.get(key).and_then(Value::as_str) {
                         item[key] = json!(value);
                     }
@@ -129,7 +129,8 @@ impl ApiClient {
             None,
             HeaderMap::new(),
         )
-        .await?;
+        .await
+        .map_err(super::uncertain_write)?;
         Ok(())
     }
 }

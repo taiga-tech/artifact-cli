@@ -103,6 +103,7 @@ pub(super) async fn rollback(
     result["type_files_excluded"] = json!(excluded);
     result["base_version"] = json!(live);
     result["local_files_updated"] = json!(false);
-    result["message"] = json!("The historical files were deployed as a new version. Pull into a new directory to obtain the restored baseline before further edits.");
+    result["restored"] = json!("files_only");
+    result["message"] = json!("The historical files were deployed as a new version. Only files are restored: the database, sharing settings and uploaded assets keep their current state. Pull into a new directory to obtain the restored baseline before further edits.");
     Ok(result)
 }

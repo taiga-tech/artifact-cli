@@ -210,8 +210,8 @@ mod typed {
         assert_eq!(result["local_state_saved"], true, "{result}");
     }
 
-    #[tokio::test]
-    async fn an_unknown_rollback_outcome_is_not_offered_for_push_resend() {
+    /// Version v1 is retained and v2 is live; the type files and own file are served.
+    async fn rollback_server(deploy: ResponseTemplate) -> MockServer {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
             .and(path(format!("/api/frame/versions/{ID}")))
@@ -242,10 +242,29 @@ mod typed {
         }
         Mock::given(method("POST"))
             .and(path("/api/frame/deploy/direct"))
-            .respond_with(ResponseTemplate::new(504))
+            .respond_with(deploy)
             .expect(1)
             .mount(&server)
             .await;
+        server
+    }
+
+    #[tokio::test]
+    async fn a_rollback_states_that_only_files_are_restored() {
+        let server = rollback_server(
+            ResponseTemplate::new(200).set_body_json(json!({"slug":ID,"version":"v3"})),
+        )
+        .await;
+        let result = sync::rollback(&context(&server), Some(ID), "v1", None, None, false)
+            .await
+            .unwrap();
+        assert_eq!(result["restored"], "files_only");
+        assert!(result["message"].as_str().unwrap().contains("database"));
+    }
+
+    #[tokio::test]
+    async fn an_unknown_rollback_outcome_is_not_offered_for_push_resend() {
+        let server = rollback_server(ResponseTemplate::new(504)).await;
         let error = sync::rollback(&context(&server), Some(ID), "v1", None, None, false)
             .await
             .unwrap_err();

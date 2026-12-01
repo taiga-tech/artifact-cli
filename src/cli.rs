@@ -30,8 +30,18 @@ pub enum Command {
     },
     /// List all artifacts visible to the account, including other surfaces and shared ones.
     List {
+        /// Maximum number of artifacts to return.
         #[arg(long, default_value_t = 1000, value_parser = clap::value_parser!(u32).range(1..=1000))]
         limit: u32,
+        /// Artifacts you own, ones shared with you, or both.
+        #[arg(long, value_parser = ["mine", "shared", "all"], default_value = "all")]
+        scope: String,
+        /// Only artifacts pinned to your sidebar.
+        #[arg(long)]
+        pinned: bool,
+        /// Continue a listing from the next_page_token it returned.
+        #[arg(long)]
+        page_token: Option<String>,
     },
     /// Show artifact metadata without credentials or signed URLs.
     Info { target: Option<String> },
@@ -112,11 +122,26 @@ pub enum Command {
     /// Inspect sharing, or set owner-only/organization access with --yes.
     Share {
         target: Option<String>,
-        #[arg(long, value_parser = ["private", "org"], requires = "yes")]
+        #[arg(long, value_parser = ["private", "org"], requires = "yes", conflicts_with_all = ["add", "remove"])]
         mode: Option<String>,
+        /// Share with a person by claude.ai account UUID (repeatable). Requires --yes.
+        #[arg(long, value_name = "ACCOUNT_UUID", requires = "yes")]
+        add: Vec<String>,
+        /// Stop sharing with a person by account UUID (repeatable). Requires --yes.
+        #[arg(long, value_name = "ACCOUNT_UUID", requires = "yes")]
+        remove: Vec<String>,
+        /// What people added with --add may do.
+        #[arg(long, value_parser = ["view", "comment"], default_value = "comment", requires = "add")]
+        access: String,
         #[arg(long)]
         yes: bool,
     },
+    /// Change an artifact's title (recorded as a new version).
+    Rename { target: String, title: String },
+    /// Pin an artifact to your claude.ai sidebar.
+    Pin { target: String },
+    /// Unpin an artifact from your claude.ai sidebar.
+    Unpin { target: String },
     /// Restore retained original files as a new version at the same URL.
     Rollback {
         target: Option<String>,
