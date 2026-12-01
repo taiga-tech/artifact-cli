@@ -1,0 +1,129 @@
+# API対応表
+
+Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況をまとめた表です。どれもAnthropicが公開している仕様ではありません。変更される可能性があります。
+
+## 参照元と前提
+
+| 項目 | 内容 |
+| --- | --- |
+| 参照元 | [nikships/claude-artifact-cli `ca2ad5f`](https://github.com/nikships/claude-artifact-cli/tree/ca2ad5fb44ac004bdcb38111e13f36dbccb285e5)（Apache-2.0）のREADME「The protocol」と `api.py` |
+| 参照元の照合先 | Claude Code 2.1.332（参照元の記載による。最新版という意味ではない） |
+| 以前の参照元 | [kamilio/claude-artifacts `a805297`](https://github.com/kamilio/claude-artifacts/tree/a8052979d58b9e99c0ea852036365df54c095fcf)（MIT） |
+| 表の確認日 | 2026-12-01 |
+| 通信先 | 管理APIは `https://api.anthropic.com` に固定する。リダイレクトは追跡しない。ファイルは `https://{UUID}.frame.claudeusercontent.com` から取得し、OAuthトークンは送らない |
+
+### 状態の書き方
+
+| 列 | 値 |
+| --- | --- |
+| 仕様 | `参照元`：参照元の記述だけで確認した。`実機 YYYY-MM-DD`：実アカウントで形式を確認した |
+| 実装 | `済`：CLIから実行でき、ダミー応答の自動テストがある。`未`：まだ実装していない |
+| 実環境（読み取り・書き込み） | 確認した日付、`未確認`、該当なしの `—`、または `未記録`（2026-11-30の作業で使ったが、`protocol.md` や `verification.md` に記録がないもの。#10で確認して記録する） |
+
+書き込みの実環境確認は、確認のために新しく作ったArtifactだけで行い、確認後はそのArtifactだけを削除します。既存のArtifactは編集も削除もしません。
+
+## 再送と競合の共通方針
+
+- 更新（deploy）は、送るたびに `attempt_id` を付けます。CLIが自動で再送することはありません。
+- 結果が分からないときは、終了コード5の `outcome_unknown` と `attempt_id` を返します。pushの場合は、利用者が `push --resend-attempt` で同じ試行に `resend=1` を付けて送れます。`create`・`create --type`・`rollback` は送り直しの対象外で、利用者は一覧や履歴で反映されたかを確認します。
+- `409 publish_settling`、`429`、`503`（deploy以外）は終了コード6を返し、サービスが返した `Retry-After` も出力します。この場合もCLIは自動で再試行しません。
+- 競合（`409`・`412`）は終了コード4を返して止まります。CLIは `force` も、最新バージョンを基準にした送り直しも使いません。
+
+## 対応表
+
+### Artifact本体・ファイル・履歴（#3、#8、#9）
+
+| メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/frame/frames?limit=N` | 最大1000件。ページ送りなし | — | `list` | 既存 | 実機 2026-11-30 | 済 | 2026-11-30 | — |
+| `GET` | `/api/frame/artifacts` | `rel=mine\|shared\|all`、`kind`、`sort`、`limit`、`page_token` | — | 未定 | #3 | 参照元 | 未 | 未確認 | — |
+| `GET` | `/api/frame/{id}[?ver=V]` | 詳細、ファイル一覧、`assetToken` | — | `info`、`pull` | 既存 | 実機 2026-11-30 | 済 | 2026-11-30 | — |
+| `GET` | `/api/frame/read/{id}` | 所有・共有の状態、contract、capabilities | — | 未定 | #3 | 参照元 | 未 | 未確認 | — |
+| `POST` | `/api/frame/deploy/direct` | `mode=replace`、`slug`、`baseVersion`、`manifest` | `baseVersion`。`attempt_id`。明示したときだけ `resend=1` | `create`、`push`、`rollback`。再送は `push --resend-attempt` だけ | 既存・#2 | 実機 2026-11-30、`attempt_id`・`resend` は実機 2026-12-01 | 済 | — | 2026-12-01（検証用Artifactで確認。[verification.md](verification.md)） |
+| `POST` | `/api/frame/deploy/direct`（`mode=patch`） | 削除は `null`。`baseVersion` が必須 | 同上。256件を超える分割は明示フラグを付けたときだけ | 未定 | #8 | 実機 2026-11-30（受け付けることのみ） | 未 | — | 未確認 |
+| `POST` | `/api/frame/deploy/prepare` | `{slug?, shas}` → `missing` | 送信前の確認 | 未定 | #9 | 参照元 | 未 | — | 未確認 |
+| `POST` | `/api/frame/upload` | 不足しているデータ、他のArtifactからのコピー（`from`） | — | 未定 | #9 | 参照元 | 未 | — | 未確認 |
+| `GET` | `/api/frame/versions/{id}` | `live`、`history` | — | `history` | 既存 | 参照元 | 済 | 未記録 | — |
+| `POST` | `/api/frame/retitle/{id}` | `{"title"}` | 未確認 | 未定 | #3 | 参照元 | 未 | — | 未確認 |
+| `POST`・`DELETE` | `/api/frame/favorite/{id}` | ピン留め・解除 | — | 未定 | #3 | 参照元 | 未 | — | 未確認 |
+| `DELETE` | `/api/frame/{id}` | — | `--yes` とIDの明示が必須 | `delete` | 既存 | 参照元 | 済 | — | 2026-12-01（検証用Artifactのみ） |
+
+### 共有（#3）
+
+| メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/frame/perm/{id}` | 公開範囲、メンバー、`version` | — | `share` | 既存 | 参照元 | 済 | 未記録 | — |
+| `PATCH` | `/api/frame/perm/{id}` | 公開範囲の変更 | `If-Match: version` | `share --mode --yes`、`create` | 既存 | 参照元 | 済 | — | 未記録 |
+| `PATCH` | `/api/frame/perm/{id}` | メンバーと権限（アカウントUUIDで指定） | `If-Match: version` | 未定 | #3 | 参照元 | 未 | — | 未確認 |
+
+### 型と実行環境の仕様（#4）
+
+| メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/frame/types[?q=TEXT]` | — | — | `types` | 既存 | 実機 2026-11-30 | 済 | 2026-11-30 | — |
+| `POST` | `/api/frame/types/{type}/create?idempotency_key=K` | `{"target_type_version":null,"title"}` | 同じキーで送ると `replayed`。CLIは自動で再送しない | `create --type` | 既存 | 実機 2026-11-30 | 済 | — | 2026-11-30 |
+| `GET` | `/api/frame/types/{type}` | 詳細 | — | 未定 | #4 | 参照元 | 未 | 未確認 | — |
+| `GET` | `/api/frame/types/{type}/files/{path}` | 付属ファイル | — | 未定 | #4 | 参照元 | 未 | 未確認 | — |
+| `GET` | `/api/frame/types/{type}/instances` | `limit`、`rel=mine\|shared` | — | 未定 | #4 | 参照元 | 未 | 未確認 | — |
+| `GET` | `/api/frame/contract/{latest\|version}[/prompt]` | 実行環境の仕様、作成者向けガイド | — | 未定 | #4 | 参照元 | 未 | 未確認 | — |
+| `GET` | `/api/frame/contract/{version}/{claude\|capability}.d.ts` | TypeScriptの型定義 | — | 未定 | #4 | 参照元 | 未 | 未確認 | — |
+| （deployの項目） | `contract`、`capabilities` | `capabilities` には `contract` が必要。送らなければ保存済みの宣言を維持し、`{}` を送ると消える | 利用者が明示したときだけ送る | 未定 | #4 | 参照元 | 未 | — | 未確認 |
+
+### コメントと利用者情報（#5）
+
+| メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/api/frame/comments/{id}?names=1` | スレッド、名前、閲覧者 | — | 未定 | #5 | 参照元 | 未 | 未確認 | — |
+| `POST` | `/api/frame/comments/{id}/{thread}` | `{"id": クライアントUUID, "text"}`。Claude名義で表示される | 同じ `id` で送ると `replayed` | 未定 | #5 | 参照元 | 未 | — | 未確認（ブラウザで「Send to Claude」を押す手順が必要） |
+| `POST` | `/api/frame/comments/{id}/{thread}/session-resolve` | `{"resolved": true}` | `claude_activated_at` のあるスレッドだけ | 未定 | #5 | 参照元 | 未 | — | 未確認 |
+| `POST` | `/api/frame/user/profiles/{id}` | `{"ids": [...]}`（1〜64件） | `user` を宣言していないと `403 not_declared` | 未定 | #5 | 参照元 | 未 | 未確認 | — |
+
+### アップロード済みデータ（#6）
+
+| メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `POST` | `/api/frame/blob/{id}/agent-list` | `{"limit","after"?}` | — | 未定 | #6 | 参照元 | 未 | 未確認 | — |
+| `POST` | `/api/frame/blob/{id}/agent-upload` | ファイルの生データと `Content-Type` | 未確認 | 未定 | #6 | 参照元 | 未 | — | 未確認 |
+| `POST` | `/api/frame/blob/{id}/agent-copy` | `{"from","ids"}` | 未確認 | 未定 | #6 | 参照元 | 未 | — | 未確認 |
+| `POST` | `/api/frame/blob/{id}/{asset}/agent-delete` | `{}` | 対象を明示したときだけ | 未定 | #6 | 参照元 | 未 | — | 未確認 |
+| `GET` | 配信先 `/_f/{ver}/_blob/{asset}?__frame_t=…` | OAuthは送らない | — | 未定 | #6 | 参照元 | 未 | 未確認 | — |
+
+### DB（#7）
+
+| メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `POST` | `/api/frame/db/agent` | `verb`：`whoami`、`get`、`list`、`query` | — | 未定 | #7 | 参照元 | 未 | 未確認 | — |
+| `POST` | `/api/frame/db/agent` | `verb`：`set`、`update`、`delete`、`str_replace`、`batch`。必要なら `asLevel` | `ifVersion`（CLIは必須とし、外すときは `--unconditional`）。`str_replace` には `idem` を付ける | 未定 | #7 | 参照元 | 未 | — | 未確認 |
+
+### 配信先からのファイル取得（既存）
+
+| メソッド | パス | 主な引数・条件 | 更新・再送の条件 | CLI | 担当 | 仕様 | 実装 | 実環境 読み取り | 実環境 書き込み |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET` | `/_f/{ver}/_src/{path}?__frame_t=…` | 元ファイル。サイズとSHA-256を検証する | — | `pull`、`diff --remote`、`rollback` | 既存 | 参照元 | 済 | 未記録 | — |
+| `GET` | `/_f/{ver}/_files.json` | manifestがないときに使う | — | `pull` | 既存 | 参照元 | 済 | 未確認 | — |
+
+## 対象外と未確認
+
+| 操作 | 理由 | 確認事項 |
+| --- | --- | --- |
+| スレッドの新規作成、本人名義でのコメント、`/resolve` | 参照元によると `403 this comment action requires a claude.ai session` で拒否される | OAuthで実行できるようになったか |
+| 組織外から共有されたArtifactの一覧（`/frames/external`） | ブラウザセッションが必要 | 同上 |
+| `rel=favorited`・`rel=template` での一覧 | `403 artifacts listing serves session-credential callers only` で拒否される | 同上。ピン留めの絞り込みは `starred` フラグで代用できるか |
+| メールアドレスでの共有 | ルートはアカウントUUIDしか受け付けない。名前からUUIDを引くAPIが確認できていない | 名前からUUIDを引くAPIがあるか |
+| 更新通知（`/subscribe/{id}`） | Claude Code自身のセッションが発行するwebhookに依存する | なし（`watch` は定期的な問い合わせで代用する） |
+| 組織外で書かれた内容を含むArtifactの詳細 | `403 client_update_required`。CLIはClaude Codeを名乗らない | なし（`outside_content_restricted` として案内する） |
+
+## `src/api/` の分野別の配置
+
+| ファイル | 担当 |
+| --- | --- |
+| `mod.rs` | `ApiClient`、接続先の固定、ヘッダー、IDとバージョンの検証 |
+| `response.rs` | エラー応答の分類（`Retry-After` と機械可読なコードだけを読む） |
+| `limits.rs` | 送受信サイズの上限 |
+| `deploy.rs` | deployと `Attempt`（`attempt_id`・`resend`） |
+| `control.rs` | 一覧、詳細、履歴、削除 |
+| `sharing.rs`、`types.rs`、`snapshot.rs` | 共有、型、ファイル取得 |
+| （予定）`artifacts.rs` | #3 名前変更、ピン留め、アクセス状態、ページ送り付きの一覧 |
+| （予定）`contract.rs`、`comments.rs`、`profiles.rs`、`blobs.rs`、`db.rs`、`staging.rs` | #4〜#9 |
+
+ファイルは約300行を目安にします。応答の型はAPIごとに定義し、DBの文書など中身を決められないデータだけをJSONのまま扱います。

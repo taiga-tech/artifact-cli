@@ -85,7 +85,18 @@ pub(super) async fn rollback(
         result["remote_read"] = json!(true);
         return Ok(result);
     }
-    let deployed = client.deploy(&body).await?;
+    // A rollback cannot be resent with `push --resend-attempt`, which would send
+    // the local project files instead of the historical ones.
+    let deployed = client
+        .deploy(&body, &crate::api::Attempt::new())
+        .await
+        .map_err(|error| match error {
+            Error::OutcomeUnknown { attempt_id, .. } => Error::OutcomeUnknown {
+                attempt_id,
+                resendable: false,
+            },
+            other => other,
+        })?;
     let mut result = serde_json::to_value(&deployed)
         .map_err(|_| Error::Protocol("Cannot encode deployment result".into()))?;
     result["restored_from"] = json!(version);

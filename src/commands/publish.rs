@@ -1,6 +1,6 @@
 use super::typed::exclude_type_files;
 use super::Context;
-use crate::api::{artifact_id, validate_version};
+use crate::api::{artifact_id, validate_version, Attempt};
 use crate::config::{Project, State};
 use crate::error::{Error, Result};
 use crate::files::{collect, Bundle, MAX_BYTES, MAX_FILES};
@@ -15,6 +15,8 @@ pub(super) struct PushOptions {
     pub label: Option<String>,
     pub base_version: Option<String>,
     pub dry_run: bool,
+    /// Resend this attempt (whose outcome was unknown) instead of starting a new one.
+    pub resend_attempt: Option<String>,
 }
 
 pub(super) async fn create(
@@ -46,7 +48,7 @@ pub(super) async fn create(
         return preview(&bundle, &body, "create");
     }
     let client = context.client()?;
-    let deployed = client.deploy(&body).await?;
+    let deployed = client.deploy(&body, &Attempt::new()).await?;
     project.config.artifact = deployed.artifact_id.clone();
     let state = State::new(&project.config, deployed.version.clone(), bundle.sha256);
     // Preserve the new ID even if the follow-up permission operation fails.
@@ -81,6 +83,15 @@ pub(super) async fn push_checked(
     options: PushOptions,
     expected_hashes: Option<&std::collections::BTreeMap<String, String>>,
 ) -> Result<Value> {
+    let attempt = match options.resend_attempt.as_deref() {
+        Some(_) if options.dry_run => {
+            return Err(Error::Validation(
+                "--resend-attempt cannot be combined with --dry-run".into(),
+            ))
+        }
+        Some(id) => Attempt::resend(id)?,
+        None => Attempt::new(),
+    };
     let start = options.source.clone().unwrap_or(std::env::current_dir()?);
     let project = Project::find(&start)?;
     let id = match options.artifact.as_deref() {
@@ -153,7 +164,8 @@ pub(super) async fn push_checked(
     let base = base.ok_or_else(|| Error::Config("No saved base version. Inspect artifact info, then provide --base-version <version> for the first push.".into()))?;
     let client = context.client()?;
     let current = client.detail(&id, None).await?;
-    if current.live.as_deref().unwrap_or(&current.version) != base {
+    // A resent attempt may already be live, so the server's baseVersion check decides.
+    if !attempt.is_resend() && current.live.as_deref().unwrap_or(&current.version) != base {
         return Err(Error::Conflict);
     }
     // Judge local type files against what was pulled when known: a type file
@@ -181,13 +193,25 @@ pub(super) async fn push_checked(
         Some(&base),
         options.label.as_deref(),
     )?;
-    let deployed = client.deploy(&body).await?;
+    let deployed = client.deploy(&body, &attempt).await?;
+    // A replay answers with the version the first send created. Adopt it as the
+    // local baseline only if it holds exactly the files this push sent.
+    let replay_matches = !deployed.replayed
+        || client
+            .detail(&id, Some(&deployed.version))
+            .await
+            .is_ok_and(|replayed| replayed.own_files_match(&upload.sha256, &type_files));
     let mut result = serde_json::to_value(&deployed)
         .map_err(|_| Error::Protocol("Cannot encode deployment result".into()))?;
     result["files"] = json!(upload.manifest.len());
     result["type_files_excluded"] = json!(excluded);
     result["base_version"] = json!(base);
-    if let Some(project) = &project {
+    if !replay_matches {
+        result["ok"] = json!(false);
+        result["local_state_saved"] = json!(false);
+        result["error"] = json!({"code":"replay_differs","message":"The resent attempt had already been applied, but its files could not be confirmed to match the local source."});
+        result["message"] = json!("The earlier attempt was applied, but it could not be confirmed to match the local files, so the local baseline was kept. Pull into a new directory before further edits.");
+    } else if let Some(project) = &project {
         // Record only type files present locally; the state keeps a checksum for each.
         let type_files = type_files
             .into_keys()

@@ -1,0 +1,132 @@
+//! Publishing through `/api/frame/deploy/direct`.
+//!
+//! Every send carries an `attempt_id`. The CLI never resends on its own: when
+//! the outcome is unknown it reports the attempt, and only an explicit resend
+//! (`resend=1`, same attempt) asks the service to answer an applied attempt
+//! with `replayed: true` instead of applying it twice.
+use crate::error::{Error, Refusal, Result};
+use reqwest::{header::HeaderMap, Method};
+use serde_json::Value;
+use uuid::Uuid;
+
+use super::{artifact_id, artifact_url, validate_version, ApiClient, Deployment};
+
+/// One logical publish. Resending reuses the same ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Attempt {
+    id: Uuid,
+    resend: bool,
+}
+
+impl Attempt {
+    pub fn new() -> Self {
+        Self {
+            id: Uuid::new_v4(),
+            resend: false,
+        }
+    }
+
+    /// Resend a previous attempt whose outcome is unknown.
+    pub fn resend(id: &str) -> Result<Self> {
+        let id = Uuid::parse_str(id)
+            .map_err(|_| Error::Validation("The attempt ID must be a UUID".into()))?;
+        Ok(Self { id, resend: true })
+    }
+
+    pub fn id(&self) -> String {
+        self.id.hyphenated().to_string()
+    }
+
+    pub fn is_resend(&self) -> bool {
+        self.resend
+    }
+
+    fn query(&self) -> String {
+        let mut query = format!("attempt_id={}", self.id());
+        if self.resend {
+            query.push_str("&resend=1");
+        }
+        query
+    }
+}
+
+impl Default for Attempt {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ApiClient {
+    pub async fn deploy(&self, payload: &Value, attempt: &Attempt) -> Result<Deployment> {
+        let expected_id = payload
+            .get("slug")
+            .map(|v| {
+                v.as_str()
+                    .ok_or_else(|| Error::Validation("Deployment slug must be a UUID".into()))
+                    .and_then(artifact_id)
+            })
+            .transpose()?;
+        if attempt.is_resend() && expected_id.is_none() {
+            return Err(Error::Validation(
+                "Only an update of an existing artifact can be resent".into(),
+            ));
+        }
+        if let Some(version) = payload.get("baseVersion") {
+            validate_version(
+                version
+                    .as_str()
+                    .ok_or_else(|| Error::Validation("Invalid baseVersion".into()))?,
+            )?;
+        }
+        let unknown = || Error::OutcomeUnknown {
+            attempt_id: Some(attempt.id()),
+            resendable: expected_id.is_some(),
+        };
+        let raw = self
+            .request(
+                Method::POST,
+                &format!("/api/frame/deploy/direct?{}", attempt.query()),
+                Some(payload),
+                HeaderMap::new(),
+            )
+            .await
+            .map_err(|error| match error {
+                // The request may have been applied before the connection or server failed.
+                Error::Network | Error::Protocol(_) => unknown(),
+                Error::Http { status } if status == 408 || status >= 500 => unknown(),
+                Error::Refused {
+                    kind: Refusal::ServiceUnavailable,
+                    ..
+                } => unknown(),
+                other => other,
+            })?;
+        let id = raw
+            .get("slug")
+            .and_then(Value::as_str)
+            .and_then(|id| artifact_id(id).ok())
+            .ok_or_else(unknown)?;
+        let version = raw
+            .get("version")
+            .and_then(Value::as_str)
+            .filter(|version| validate_version(version).is_ok())
+            .ok_or_else(unknown)?;
+        if expected_id
+            .as_deref()
+            .is_some_and(|expected| expected != id)
+        {
+            return Err(unknown());
+        }
+        Ok(Deployment {
+            artifact_url: artifact_url(&id),
+            artifact_id: id,
+            version: version.to_owned(),
+            share_mode: raw.get("read").and_then(Value::as_str).map(str::to_owned),
+            shared: raw.get("shared").and_then(Value::as_bool),
+            attempt_id: Some(attempt.id()),
+            replayed: raw
+                .get("replayed")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        })
+    }
+}

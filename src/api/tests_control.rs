@@ -1,7 +1,7 @@
 use super::*;
 use serde_json::json;
 use wiremock::{
-    matchers::{body_partial_json, header, method, path, query_param},
+    matchers::{header, method, path, query_param},
     Mock, MockServer, ResponseTemplate,
 };
 
@@ -124,62 +124,6 @@ async fn control_redirects_are_not_followed() {
 }
 
 #[tokio::test]
-async fn deploy_passes_concurrency_guard_and_does_not_retry_conflict() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/api/frame/deploy/direct"))
-        .and(body_partial_json(json!({"slug":ID,"baseVersion":"v1"})))
-        .respond_with(
-            ResponseTemplate::new(409).set_body_json(json!({"conflict":true,"live":"v2"})),
-        )
-        .expect(1)
-        .mount(&server)
-        .await;
-    let body = json!({"slug":ID,"baseVersion":"v1","title":"Example","content":"<html></html>"});
-    assert!(matches!(
-        ApiClient::mock(&server.uri()).deploy(&body).await,
-        Err(Error::Conflict)
-    ));
-}
-
-#[tokio::test]
-async fn unparseable_deployment_response_warns_against_duplicate_creation() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/api/frame/deploy/direct"))
-        .respond_with(ResponseTemplate::new(200).set_body_string("unexpected; dummy-credential"))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let error = ApiClient::mock(&server.uri())
-        .deploy(&json!({"title":"Example","content":"<html></html>"}))
-        .await
-        .err()
-        .unwrap();
-    assert!(error.to_string().contains("may already have succeeded"));
-    assert!(!error.to_string().contains("dummy-credential"));
-}
-
-#[tokio::test]
-async fn gateway_failure_warns_about_uncertain_write_and_does_not_retry() {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/api/frame/deploy/direct"))
-        .respond_with(ResponseTemplate::new(504).set_body_string("secret-server-body"))
-        .expect(1)
-        .mount(&server)
-        .await;
-    let error = ApiClient::mock(&server.uri())
-        .deploy(&json!({"title":"Example","content":"<html></html>"}))
-        .await
-        .err()
-        .unwrap();
-    assert!(error.to_string().contains("HTTP 504"));
-    assert!(error.to_string().contains("may already have succeeded"));
-    assert!(!error.to_string().contains("secret-server-body"));
-}
-
-#[tokio::test]
 async fn create_privacy_is_conditionally_updated_and_verified() {
     use std::sync::{
         atomic::{AtomicBool, Ordering},
@@ -242,4 +186,34 @@ async fn other_forbidden_responses_stay_permission_denied() {
         .err()
         .unwrap();
     assert_eq!(error.code(), "permission_denied");
+}
+
+#[tokio::test]
+async fn control_requests_identify_this_cli_and_never_impersonate_claude_code() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/versions/{ID}")))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({"live":"v1","history":["v1"]})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    ApiClient::mock(&server.uri()).versions(ID).await.unwrap();
+    let request = &server.received_requests().await.unwrap()[0];
+    let agent = request.headers.get("user-agent").unwrap().to_str().unwrap();
+    assert!(agent.starts_with("artifact-cli/"), "{agent}");
+    for name in [
+        "x-frame-client-version",
+        "x-frame-surface",
+        "x-frame-platform",
+    ] {
+        assert!(request.headers.get(name).is_none(), "{name}");
+    }
+}
+
+#[test]
+fn production_client_is_fixed_to_the_anthropic_api_origin() {
+    let client = ApiClient::new(HeaderValue::from_static("Bearer dummy-credential")).unwrap();
+    assert_eq!(client.base.as_str(), "https://api.anthropic.com/");
 }

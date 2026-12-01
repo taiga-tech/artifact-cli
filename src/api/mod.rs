@@ -1,8 +1,10 @@
 //! Frame protocol adapter. The production origins are fixed and redirects are disabled.
 
 mod control;
+mod deploy;
 mod limits;
 mod models;
+mod response;
 mod sharing;
 mod short_id;
 mod snapshot;
@@ -13,10 +15,13 @@ mod types;
 #[cfg(test)]
 mod tests_control;
 #[cfg(test)]
+mod tests_deploy;
+#[cfg(test)]
 mod tests_snapshot;
 #[cfg(test)]
 mod tests_types;
 
+pub use deploy::Attempt;
 pub use models::{ArtifactMetadata, Deployment, RemoteAsset, Snapshot};
 
 use crate::error::{Error, Result};
@@ -95,27 +100,8 @@ impl ApiClient {
             request = request.body(encode_request(body)?);
         }
         let response = request.send().await.map_err(|_| Error::Network)?;
-        let status = response.status().as_u16();
-        match status {
-            401 => {
-                return Err(Error::Auth(
-                    "Claude Code login was rejected. Run claude auth login, then retry".into(),
-                ))
-            }
-            409 | 412 => return Err(Error::Conflict),
-            403 => {
-                // Read only the machine-readable reason; never surface the body.
-                let body = read_limited(response, 64 * 1024).await.unwrap_or_default();
-                let reason = serde_json::from_slice::<Value>(&body)
-                    .ok()
-                    .and_then(|v| v.get("reason").and_then(Value::as_str).map(str::to_owned));
-                if reason.as_deref() == Some("client_update_required") {
-                    return Err(Error::OutsideContent);
-                }
-                return Err(Error::Http { status });
-            }
-            200..=299 => {}
-            _ => return Err(Error::Http { status }),
+        if !response.status().is_success() {
+            return Err(response::error_for(response).await);
         }
         let bytes = read_limited(response, MAX_BYTES).await?;
         if bytes.is_empty() {

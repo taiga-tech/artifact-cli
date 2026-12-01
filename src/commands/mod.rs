@@ -10,6 +10,8 @@ mod tests_remote;
 #[cfg(test)]
 mod tests_remote_failure;
 #[cfg(test)]
+mod tests_resend;
+#[cfg(test)]
 mod tests_typed;
 #[cfg(test)]
 mod tests_typed_pull;
@@ -87,6 +89,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
             label,
             base_version,
             dry_run,
+            resend_attempt,
         } => {
             publish::push(
                 &context,
@@ -97,6 +100,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
                     label,
                     base_version,
                     dry_run,
+                    resend_attempt,
                 },
             )
             .await

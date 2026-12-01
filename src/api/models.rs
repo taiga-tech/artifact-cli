@@ -49,6 +49,31 @@ impl ArtifactMetadata {
             .collect()
     }
 
+    /// True when the artifact's own files are exactly `expected` (path -> SHA-256).
+    /// Paths in `type_files` are skipped as well as entries marked with `src`,
+    /// because historical details may omit the marker. Missing hashes never match.
+    pub fn own_files_match(
+        &self,
+        expected: &BTreeMap<String, String>,
+        type_files: &BTreeMap<String, Option<String>>,
+    ) -> bool {
+        let Some(files) = &self.files else {
+            return false;
+        };
+        let own: BTreeMap<_, _> = files
+            .iter()
+            .filter(|entry| entry.src.is_none() && !type_files.contains_key(&entry.path))
+            .map(|entry| (&entry.path, entry.sha256.as_deref()))
+            .collect();
+        own.len() == expected.len()
+            && expected.iter().all(|(path, sha)| {
+                own.get(path)
+                    .copied()
+                    .flatten()
+                    .is_some_and(|remote| remote.eq_ignore_ascii_case(sha))
+            })
+    }
+
     pub(super) fn from_value(id: String, mut value: Value) -> Result<Self> {
         let object = value
             .as_object_mut()
@@ -118,13 +143,18 @@ pub(super) struct FileEntry {
     pub src: Option<Value>,
 }
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub struct Deployment {
     pub artifact_id: String,
     pub artifact_url: String,
     pub version: String,
     pub share_mode: Option<String>,
     pub shared: Option<bool>,
+    /// The deploy attempt; resending it with `push --resend-attempt` is safe.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attempt_id: Option<String>,
+    /// True when the service answered a resend with an already applied attempt.
+    pub replayed: bool,
 }
 
 pub use crate::files::FileBytes as RemoteAsset;

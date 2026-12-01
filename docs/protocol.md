@@ -6,6 +6,12 @@
 
 ## 参照元
 
+2026-12-01から、コメント、DB、型の詳細などの調査には次の参照元も使っています。API全体の対応状況は [api-matrix.md](api-matrix.md) にまとめています。
+
+- [nikships/claude-artifact-cli: 固定したコミット](https://github.com/nikships/claude-artifact-cli/tree/ca2ad5fb44ac004bdcb38111e13f36dbccb285e5)（Apache-2.0。README「The protocol」は Claude Code 2.1.332 と照合したと記載）
+
+以下は2026-11-30の最初の実装で参照したものです。
+
 - [kamilio/claude-artifacts: 固定したコミット](https://github.com/kamilio/claude-artifacts/tree/a8052979d58b9e99c0ea852036365df54c095fcf)
 - [src/api.js](https://github.com/kamilio/claude-artifacts/blob/a8052979d58b9e99c0ea852036365df54c095fcf/src/api.js)
 - [src/root.js](https://github.com/kamilio/claude-artifacts/blob/a8052979d58b9e99c0ea852036365df54c095fcf/src/root.js)
@@ -60,7 +66,41 @@ CLIはファイル名をキーにしたmanifestを送信します。次のJSON�
 
 CLIはテキストをUTF-8として送信し、画像などのバイナリをBase64として送信します。CLIは1回の送信について、最大256ファイル、JSON全体16 MiBの制限を適用します。この制限は型のファイルを除いた送信内容にかかります。取得したコピーとローカルの収集には、型の説明にあるArtifact上限（4,080ファイル、256 MiB）に合わせた別の上限を適用します。
 
-サーバーへ送信した後に接続が切れた場合、クライアント側のエラーだけでは更新の成否を判断できません。CLIはその場合に自動で再送しません。利用者は履歴を確認してから再実行します。
+サーバーへ送信した後に接続が切れた場合、クライアント側のエラーだけでは更新の成否を判断できません。CLIはその場合に自動で再送しません。
+
+## 送信の試行と再送
+
+CLIはdeployのたびに、新しいUUIDを `attempt_id` として付けます（`POST /api/frame/deploy/direct?attempt_id=UUID`）。参照元の記述では、同じ `attempt_id` に `resend=1` を付けて送ると、最初の送信がすでに反映されていればサービスは再度反映せず、`replayed: true` を返します。再送は `slug` を指定した更新でだけ使えます（新規作成で使うと `400 a re-send must name the artifact (slug)`）。
+
+- CLIは自動では再送しません。結果が分からないとき（通信断、408・5xx、不完全な応答）は `outcome_unknown` と `attempt_id` を返します。`resend=1` を送るのは、利用者が `push --resend-attempt` を指定したときだけです。
+- 参照元によると、503の本文に `slug` が含まれる場合は、送信が途中で切れたことを示します。CLIは本文の有無にかかわらず、deployの503を結果不明として扱います。
+- 2026-12-01に、検証用Artifactで実環境の動作を確認しました（[verification.md](verification.md)）。
+  - 再送が `replayed: true` で答えられるのは、その試行で作られたバージョンがライブである間だけでした。より新しいバージョンがあると `409` の競合になります。
+  - サービスは、再送の本文が最初の送信と同じかを確かめません。そのため、CLIは `replayed` の応答を受けたら、返されたバージョンのファイルのSHA-256をローカルの内容と照合します。一致したときだけ、ローカルの基準を進めます。
+
+## エラー応答の分類
+
+CLIはエラー応答の本文を表示しません。本文から読み取るのは、次の短いコードだけです。
+
+- `reason`
+- 文字列の `error`
+- `code`
+- `error.code`
+
+いずれも `[a-z][a-z0-9_.-]{0,63}` に一致するものに限ります。あわせて、整数秒の `Retry-After` を読み取ります。
+
+| 応答 | CLIのエラー |
+| --- | --- |
+| `401` | `authentication_required` |
+| `403` と `client_update_required` | `outside_content_restricted` |
+| `409` と `publish_settling` | `publish_settling`（以前の送信は届いており、保存処理中） |
+| `409`（上記以外）、`412` | `version_conflict` |
+| `422` で本文に「belongs to the artifact's type」を含む | `type_file_locked` |
+| `429` と `daily_new`・`daily_pushes`・`rate_limited`・`contract_rollout` | `plan_limit` |
+| `429`（上記以外） | `rate_limited` |
+| `503` | `service_unavailable`（deployでは `outcome_unknown`） |
+
+終了コードは [commands.md](commands.md#終了コードとエラーコード) を参照してください。
 
 ## 元ファイルの取得
 

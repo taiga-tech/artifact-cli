@@ -18,7 +18,7 @@ CLIは既存のアクセストークンを読み取り、Artifact用のHTTP API�
 | APIの位置づけ | 公開OSSの実装から確認した非公開API。Anthropicの公式連携SDKではない |
 | 実アカウント | この成果物の作成時点では接続試験を実施していない |
 
-APIの根拠と実装上の制限は [docs/protocol.md](docs/protocol.md) に記載しています。
+APIの根拠と実装上の制限は [docs/protocol.md](docs/protocol.md) に記載しています。API全体の対応状況と確認状況は [docs/api-matrix.md](docs/api-matrix.md)、終了コードとエラーコードは [docs/commands.md](docs/commands.md#終了コードとエラーコード) を参照してください。
 
 ## インストール
 

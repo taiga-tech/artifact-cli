@@ -50,7 +50,7 @@ artifact --json delete <target> --yes
 
 Normal output is formatted JSON. `--json` emits one compact object to stdout, including errors. Continuous watch emits JSON Lines. `open --json` prints a URL without opening a browser.
 
-Exit codes: `0` success, `1` remote/filesystem/partial failure, `2` invalid input/configuration, `3` authentication required, `4` version conflict.
+Exit codes: `0` success, `1` remote/filesystem/partial failure, `2` invalid input/configuration (including `type_file_locked`), `3` authentication required, `4` version conflict, `5` outcome unknown (`outcome_unknown`, carries `attempt_id`), `6` refused for now or plan limit (`publish_settling`, `rate_limited`, `service_unavailable`, `plan_limit`).
 
 ## Static asset boundaries
 
