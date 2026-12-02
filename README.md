@@ -55,16 +55,16 @@ Windows用の実行ファイル名は `artifact.exe` です。シェルの検索
 
 ```bash
 # 現在のプロジェクトへ導入する
-npx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts
+pnpm dlx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts
 
 # ユーザー全体へ導入する
-npx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts -g
+pnpm dlx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts -g
 
 # 導入先のエージェントを指定する
-npx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts -a codex claude-code
+pnpm dlx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts -a codex claude-code
 ```
 
-更新は `npx skills update`、削除は `npx skills remove manage-claude-artifacts` で行います。ソースコード一式がある場合、`npx skills add <ソースのパス>` でローカルから導入することもできます。
+更新は `pnpm dlx skills update`、削除は `pnpm dlx skills remove manage-claude-artifacts` で行います。ソースコード一式がある場合、`pnpm dlx skills add <ソースのパス>` でローカルから導入することもできます。
 
 ## 認証
 
@@ -162,26 +162,31 @@ title = "Dashboard"
 
 ## コマンド一覧
 
-| コマンド                             | 処理                                                                                               |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `doctor [--online]`                  | ローカル認証情報を確認。`--online` はAPIへの読み取りを追加                                         |
-| `list [--limit 1000]`                | 全サーフェスと共有分を含むArtifactの一覧を取得。指定範囲は1〜1000件                                |
-| `info [IDまたはURL]`                 | 詳細情報を取得。省略時はプロジェクト設定を利用                                                     |
-| `init ID --source PATH`              | ローカルディレクトリを既存Artifactに関連付け                                                       |
-| `create [PATH]`                      | 静的ファイルから新規作成                                                                           |
-| `types [--query TEXT]`               | 型（スライド、ドキュメント、Design Systemなど）の一覧を取得                                        |
-| `create --type TYPE --output DIR`    | 型からArtifactを新規作成し、新しいディレクトリへ取得                                               |
-| `pull ID --output DIR`               | 元の配信ファイルを新しいディレクトリへ保存                                                         |
-| `push`                               | バージョン条件付きで配信ファイルを置換                                                             |
-| `file list/get/replace/patch`        | ローカルのコピーなしで、ファイルを1つずつ読み、変更（[詳細](docs/commands.md#ファイル単位の操作)） |
-| `status`                             | 最後に保存した状態とローカルを比較                                                                 |
-| `diff [--remote]`                    | 追加・変更・削除したパスを表示。`--remote` は現在の配信内容と比較                                  |
-| `history [IDまたはURL]`              | サービスが保持している履歴を取得                                                                   |
-| `share [IDまたはURL]`                | 共有設定を確認。`--mode private\|org --yes` で変更                                                 |
-| `rollback [ID] --to-version VERSION` | 過去のファイルを新しいバージョンとして反映                                                         |
-| `open [IDまたはURL] [--print]`       | ブラウザで表示。`--print` はURLを表示                                                              |
-| `delete ID --yes`                    | 明示したArtifactを削除。ローカルファイルは保持                                                     |
-| `watch [--once]`                     | 同期済みプロジェクトの変更を監視し、保存内容が安定した後に反映                                     |
+| コマンド                                                     | 処理                                                                                                                                                 |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doctor [--online]`                                          | ローカル認証情報を確認。`--online` はAPIへの読み取りを追加                                                                                           |
+| `list [--limit 1000] [--scope mine\|shared\|all] [--pinned]` | 全サーフェスと共有分を含むArtifactの一覧を取得。指定範囲は1〜1000件                                                                                  |
+| `info [IDまたはURL]`                                         | 詳細情報を取得。省略時はプロジェクト設定を利用                                                                                                       |
+| `init ID --source PATH`                                      | ローカルディレクトリを既存Artifactに関連付け                                                                                                         |
+| `create [PATH]`                                              | 静的ファイルから新規作成                                                                                                                             |
+| `types [--query TEXT]`                                       | 型（スライド、ドキュメント、Design Systemなど）の一覧を取得                                                                                          |
+| `create --type TYPE --output DIR`                            | 型からArtifactを新規作成し、新しいディレクトリへ取得                                                                                                 |
+| `pull ID --output DIR`                                       | 元の配信ファイルを新しいディレクトリへ保存                                                                                                           |
+| `push`                                                       | バージョン条件付きで配信ファイルを置換                                                                                                               |
+| `file list/get/replace/patch`                                | ローカルのコピーなしで、ファイルを1つずつ読み、変更。`patch` は追加・削除・他のArtifactからのコピーも（[詳細](docs/commands.md#ファイル単位の操作)） |
+| `contract [VERSION]`                                         | 実行環境の仕様（宣言できる機能、作成者向けの説明、型定義）を表示                                                                                     |
+| `comments list/reply/resolve`、`profiles`                    | コメントスレッドの読み取り、Claude名義の返信、解決、利用者プロフィール（[詳細](docs/commands.md#コメントと利用者情報)）                              |
+| `assets list/upload/get/copy/delete`                         | アップロード済みデータの一覧・追加・取得・コピー・削除（[詳細](docs/commands.md#アップロード済みデータ)）                                            |
+| `db whoami/get/list/query/set/update/delete/edit/batch`      | ページが使うDBの読み書き。更新には版の条件が必須（[詳細](docs/commands.md#db)）                                                                      |
+| `rename`、`pin`、`unpin`                                     | タイトルの変更、サイドバーのピン留めの追加・解除                                                                                                     |
+| `status`                                                     | 最後に保存した状態とローカルを比較                                                                                                                   |
+| `diff [--remote]`                                            | 追加・変更・削除したパスを表示。`--remote` は現在の配信内容と比較                                                                                    |
+| `history [IDまたはURL]`                                      | サービスが保持している履歴を取得                                                                                                                     |
+| `share [IDまたはURL]`                                        | 共有設定を確認。`--mode`・`--add`・`--remove` と `--yes` で変更                                                                                      |
+| `rollback [ID] --to-version VERSION`                         | 過去のファイルを新しいバージョンとして反映                                                                                                           |
+| `open [IDまたはURL] [--print]`                               | ブラウザで表示。`--print` はURLを表示                                                                                                                |
+| `delete ID --yes`                                            | 明示したArtifactを削除。ローカルファイルは保持                                                                                                       |
+| `watch [--once]`                                             | 同期済みプロジェクトの変更を監視し、保存内容が安定した後に反映                                                                                       |
 
 詳細な引数、通信と書き込みの有無は [docs/commands.md](docs/commands.md) に記載しています。`artifact <command> --help` でも各引数を確認できます。
 

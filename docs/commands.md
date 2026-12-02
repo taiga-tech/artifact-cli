@@ -268,7 +268,7 @@ artifact file patch "$ARTIFACT_ID" --base-version 'file listで確認したバ�
 1. `index.html` 以外のファイルの内容を先に預けます（`prepare` で足りないものを確かめ、`upload` で預けます）。
 2. deployでは、預けたファイルを `sha256` で参照します。`index.html` は常に本文に載せます。
 
-- 経路は、エンコード後のサイズだけで決めます。`create --dry-run`・`push --dry-run`・`rollback --dry-run`・`file patch --dry-run` は、`route`（`direct` か `staged`）と、`staged` では `staged_files`・`staged_bytes` を表示します。`create --dry-run` と `push --dry-run` は通信もローカル書き込みもしません。
+- 経路は、エンコード後のサイズだけで決めます。`create --dry-run`・`push --dry-run`・`rollback --dry-run`・`file replace --dry-run`・`file patch --dry-run` は、`route`（`direct` か `staged`）と、`staged` では `staged_files`・`staged_bytes` を表示します。`create --dry-run` と `push --dry-run` は通信もローカル書き込みもしません。
 - 預けるだけでは何も公開されません。同じ内容は何度預けても害がないため、預ける段階で失敗したら、同じコマンドをそのまま再実行できます（`outcome_unknown` にはなりません）。
 - 1ファイルは18 MiB（元のバイト数）まで、`index.html` は本文に載るため約15.75 MiB未満です。`file get` と `file replace` も18 MiBまで扱います。JSONにすると大きくなる内容（引用符ばかりのテキストなど）は、1回のuploadに収まらなければ、`--dry-run` を含む計画の段階で拒否します。1回のuploadは15 MiB程度にまとめて送ります。
 - サービスの応答が、送った内容（パス・ハッシュ・サイズ）と違う場合、CLIはdeployしません。
@@ -539,7 +539,7 @@ CLIは、書き込みに `requireVersion: true` を付けて送ります。そ�
 - `set` / `update`：`--data` には、JSONのオブジェクトを直接書くか、`-`（標準入力）、`@FILE`（シンボリックリンクではない通常のファイル）を指定します。1 MiBまでです。
   - `set` は文書全体を置き換えます。
   - `update` は指定した項目だけを書き換えます。
-- `edit`：文字列の項目の一部を、文書全体を送らずに置き換えます。毎回 `idem`（重複を防ぐための値）を付けます。
+- `edit`：文字列の項目の一部を、文書全体を送らずに置き換えます。`--replace-all` を付けると、`replace_all` をサービスへ送ります（一致が複数ある場合の扱いはサービスが決め、CLIは確認していません）。毎回 `idem`（重複を防ぐための値）を付けます。
 - `batch`：最大50件の書き込みを、1回のリクエストで送ります。
   - 各要素は `{op: set|update|delete, collection, doc_id, data?, if_version?}` です。
   - 同じ文書は1回まで、全体で1 MiBまでです。
