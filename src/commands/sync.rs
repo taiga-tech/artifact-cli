@@ -70,7 +70,7 @@ pub(super) async fn rollback(
         .map(|path| (path, None))
         .collect();
     let (bundle, excluded) = typed::exclude_type_files(&restored, &type_files)?;
-    let body = payload::payload(
+    let plan = payload::plan(
         &bundle,
         snapshot.metadata.title.as_deref().unwrap_or("Artifact"),
         snapshot.metadata.favicon.as_deref().unwrap_or("*"),
@@ -79,16 +79,20 @@ pub(super) async fn rollback(
         label.as_deref(),
     )?;
     if dry_run {
-        let mut result = payload::preview(&bundle, &body, "rollback")?;
+        let mut result = payload::preview(&bundle, &plan.body, "rollback")?;
+        plan.describe(&mut result);
         result["type_files_excluded"] = json!(excluded);
         result["restored_from"] = json!(version);
         result["remote_read"] = json!(true);
         return Ok(result);
     }
+    if !plan.staged.is_empty() {
+        super::stage::stage(&client, Some(&id), &plan.staged, &mut None).await?;
+    }
     // A rollback cannot be resent with `push --resend-attempt`, which would send
     // the local project files instead of the historical ones.
     let deployed = client
-        .deploy(&body, &crate::api::Attempt::new())
+        .deploy(&plan.body, &crate::api::Attempt::new())
         .await
         .map_err(|error| match error {
             Error::OutcomeUnknown { attempt_id, .. } => Error::OutcomeUnknown {

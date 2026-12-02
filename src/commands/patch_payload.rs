@@ -1,84 +1,152 @@
 //! Request bodies for partial updates (`mode: patch`).
 //!
-//! A patch sends only the files that change. A file with content is added or
-//! replaced and one with `null` is deleted; every other file stays as it is.
-use crate::api::{artifact_id, validate_version};
+//! A patch sends only the files that change. An entry with content adds or
+//! replaces a file, an entry with a `sha256` refers to content staged
+//! beforehand, and `null` deletes; every other file stays as it is.
+use super::payload::STAGE_FILE_MAX;
+use crate::api::{artifact_id, validate_version, Copied, StageFile};
 use crate::error::{Error, Result};
-use crate::files::{encode_files, validate_path, FileBytes, UploadFile, MAX_BYTES, MAX_FILES};
+use crate::files::{decoded_len, encode_files, validate_path, FileBytes, MAX_BYTES, MAX_FILES};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 
 use super::payload::validate_label;
 
-/// One path of a patch: new content, or `None` to delete the file.
-pub(super) type Entry = (String, Option<UploadFile>);
+/// One path of a patch and its manifest value: content, a `sha256` reference, or `null`.
+pub(super) type Entry = (String, Value);
 
 /// Room for the fields around the manifest (mode, slug, baseVersion, label).
 const ENVELOPE: usize = 1024;
 
-pub(super) fn entries(puts: &[FileBytes], deletes: &[String]) -> Result<Vec<Entry>> {
-    if puts.is_empty() && deletes.is_empty() {
+/// The entries of a change and the content to stage before sending them.
+pub(super) struct Change {
+    pub entries: Vec<Entry>,
+    pub staged: Vec<StageFile>,
+}
+
+impl Change {
+    pub fn route(&self) -> &'static str {
+        if self.staged.is_empty() {
+            "direct"
+        } else {
+            "staged"
+        }
+    }
+}
+
+fn entry_size(entry: &Entry) -> Result<usize> {
+    Ok(serde_json::to_vec(entry)
+        .map_err(|_| Error::Validation("Cannot encode upload".into()))?
+        .len()
+        + 2)
+}
+
+/// Check the paths and encode the files. The route follows from the encoded
+/// size alone: inline while it fits one request, otherwise every file except
+/// `index.html` is staged and referenced by `sha256`. `other` holds the paths
+/// of files copied in, which only take part in the path checks here.
+pub(super) fn change(puts: &[FileBytes], deletes: &[String], other: &[String]) -> Result<Change> {
+    if puts.is_empty() && deletes.is_empty() && other.is_empty() {
         return Err(Error::Validation(
-            "Name at least one file to put or delete.".into(),
+            "Name at least one file to put, delete or copy.".into(),
         ));
     }
     let mut taken: BTreeSet<String> = puts.iter().map(|file| file.path.to_lowercase()).collect();
-    for path in deletes {
+    for path in deletes.iter().chain(other) {
         validate_path(path)?;
-        if path == "index.html" {
-            // The service answers HTTP 422 (checked 2026-12-02), so stop before sending.
-            return Err(Error::Validation(
-                "index.html cannot be deleted; replace it with --put instead.".into(),
-            ));
-        }
         if !taken.insert(path.to_lowercase()) {
             return Err(Error::Validation(
-                "A path may appear only once among the files to put and delete.".into(),
+                "A path may appear only once among the files to put, copy and delete.".into(),
             ));
         }
     }
-    let mut all: Vec<Entry> = encode_files(puts)?
+    if let Some(path) = deletes.iter().find(|path| *path == "index.html") {
+        // The service answers HTTP 422 (checked 2026-12-02), so stop before sending.
+        return Err(Error::Validation(format!(
+            "{path} cannot be deleted; replace it with --put instead."
+        )));
+    }
+    let bundle = encode_files(puts)?;
+    let mut inline: Vec<Entry> = bundle
         .manifest
-        .into_iter()
-        .map(|(path, file)| (path, Some(file)))
+        .iter()
+        .map(|(path, file)| (path.clone(), json!(file)))
         .collect();
-    all.extend(deletes.iter().map(|path| (path.clone(), None)));
-    all.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(all)
-}
-
-/// Group entries into writes that each fit one request. Without `split` the
-/// whole change must fit one; with it, groups are filled in path order.
-pub(super) fn chunks(all: Vec<Entry>, split: bool) -> Result<Vec<Vec<Entry>>> {
-    let mut groups: Vec<Vec<Entry>> = Vec::new();
-    let mut size = ENVELOPE;
-    for entry in all {
-        let entry_size = serde_json::to_vec(&entry)
-            .map_err(|_| Error::Validation("Cannot encode upload".into()))?
-            .len()
-            + 2;
-        if entry_size + ENVELOPE > MAX_BYTES {
+    inline.extend(deletes.iter().map(|path| (path.clone(), Value::Null)));
+    inline.sort_by(|a, b| a.0.cmp(&b.0));
+    let total = inline.iter().map(entry_size).sum::<Result<usize>>()?;
+    if total + ENVELOPE <= MAX_BYTES {
+        return Ok(Change {
+            entries: inline,
+            staged: Vec::new(),
+        });
+    }
+    let mut staged = Vec::new();
+    let mut entries = Vec::new();
+    for (path, value) in inline {
+        let Some(file) = bundle.manifest.get(&path).filter(|_| path != "index.html") else {
+            entries.push((path, value));
+            continue;
+        };
+        let size = decoded_len(file);
+        if size > STAGE_FILE_MAX {
             return Err(Error::Validation(format!(
-                "{} is too large for one request (the limit is 16 MiB encoded).",
-                entry.0
+                "{path} is larger than 20 MiB, the most one file may hold."
             )));
         }
-        let fits = groups
-            .last()
-            .is_some_and(|group| group.len() < MAX_FILES && size + entry_size <= MAX_BYTES);
-        if fits {
-            size += entry_size;
-            if let Some(group) = groups.last_mut() {
-                group.push(entry);
-            }
-        } else {
-            size = ENVELOPE + entry_size;
-            groups.push(vec![entry]);
+        let sha =
+            bundle.sha256.get(&path).cloned().ok_or_else(|| {
+                Error::Validation("Cannot stage a file without its SHA-256".into())
+            })?;
+        entries.push((
+            path.clone(),
+            json!({"sha256": sha, "contentType": file.content_type}),
+        ));
+        staged.push(StageFile {
+            path,
+            content: file.content.clone(),
+            content_type: file.content_type.clone(),
+            sha256: sha,
+            size: size as u64,
+        });
+    }
+    let remaining = entries.iter().map(entry_size).sum::<Result<usize>>()?;
+    if remaining + ENVELOPE > MAX_BYTES {
+        return Err(Error::Validation(
+            "index.html is too large to send with the request (16 MiB); the page itself cannot be staged.".into(),
+        ));
+    }
+    Ok(Change { entries, staged })
+}
+
+/// Entries that refer to files copied from another artifact.
+pub(super) fn copied_entries(copied: &[Copied]) -> Vec<Entry> {
+    copied
+        .iter()
+        .map(|file| {
+            (
+                file.path.clone(),
+                json!({"sha256": file.sha256, "contentType": file.content_type}),
+            )
+        })
+        .collect()
+}
+
+/// Group entries into writes of at most `MAX_FILES`. Content is staged beforehand
+/// when it is large, so only the number of entries limits a write; more than one
+/// write needs `split`.
+pub(super) fn chunks(mut all: Vec<Entry>, split: bool) -> Result<Vec<Vec<Entry>>> {
+    all.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut groups: Vec<Vec<Entry>> = Vec::new();
+    for entry in all {
+        match groups.last_mut() {
+            Some(group) if group.len() < MAX_FILES => group.push(entry),
+            _ => groups.push(vec![entry]),
         }
     }
     if groups.len() > 1 && !split {
         return Err(Error::Validation(format!(
-            "The change does not fit one request (at most {MAX_FILES} files and 16 MiB encoded). Add --split to send it as {} separate writes; the earlier ones stay live if a later one fails.",
+            "The change names more than {MAX_FILES} files. Add --split to send it as {} separate writes; the earlier ones stay live if a later one fails.",
             groups.len()
         )));
     }
@@ -99,15 +167,7 @@ pub(super) fn body(
     label: Option<&str>,
 ) -> Result<Value> {
     validate_version(base)?;
-    let mut manifest = Map::new();
-    for (path, file) in group {
-        let value = match file {
-            Some(file) => serde_json::to_value(file)
-                .map_err(|_| Error::Validation("Cannot encode upload".into()))?,
-            None => Value::Null,
-        };
-        manifest.insert(path.clone(), value);
-    }
+    let manifest: Map<String, Value> = group.iter().cloned().collect();
     let mut body = json!({
         "mode": "patch",
         "title": identity.title,

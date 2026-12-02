@@ -1,6 +1,6 @@
 //! Reading one local file for a partial update.
 use super::collect::{open_file, read_limited, reject_link};
-use super::{mime, validate_path, FileBytes, MAX_BYTES};
+use super::{mime, validate_path, FileBytes, MAX_STAGED_FILE_BYTES};
 use crate::error::Result;
 use std::fs;
 use std::path::Path;
@@ -11,7 +11,7 @@ pub fn read_local_file(local: &Path, remote_path: &str) -> Result<FileBytes> {
     validate_path(remote_path)?;
     let content_type = mime::for_path(remote_path)?.to_owned();
     reject_link(&fs::symlink_metadata(local)?)?;
-    let bytes = read_limited(open_file(local)?, MAX_BYTES)?;
+    let bytes = read_limited(open_file(local)?, MAX_STAGED_FILE_BYTES)?;
     Ok(FileBytes {
         path: remote_path.to_owned(),
         content_type,

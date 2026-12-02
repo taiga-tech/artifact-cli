@@ -6,12 +6,15 @@ mod db_input;
 mod db_read;
 mod declare;
 mod file_cmd;
+mod file_copy;
+mod file_patch;
 mod local;
 mod manage;
 mod patch_payload;
 mod payload;
 mod publish;
 mod read;
+mod stage;
 mod sync;
 #[cfg(test)]
 mod tests_assets_cmd;
@@ -26,6 +29,10 @@ mod tests_declare;
 #[cfg(test)]
 mod tests_file_cmd;
 #[cfg(test)]
+mod tests_file_copy;
+#[cfg(test)]
+mod tests_file_replace;
+#[cfg(test)]
 mod tests_file_split;
 #[cfg(test)]
 mod tests_remote;
@@ -33,6 +40,8 @@ mod tests_remote;
 mod tests_remote_failure;
 #[cfg(test)]
 mod tests_resend;
+#[cfg(test)]
+mod tests_staged;
 #[cfg(test)]
 mod tests_typed;
 #[cfg(test)]

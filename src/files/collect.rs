@@ -242,12 +242,18 @@ pub(super) fn read_limited(file: File, limit: usize) -> Result<Vec<u8>> {
         return Err(Error::Validation("Assets must be regular files.".into()));
     }
     if metadata.len() > limit as u64 {
-        return Err(Error::Validation("Asset size exceeds 16 MiB.".into()));
+        return Err(Error::Validation(format!(
+            "Asset size exceeds {} MiB.",
+            limit / (1024 * 1024)
+        )));
     }
     let mut bytes = Vec::new();
     file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > limit {
-        return Err(Error::Validation("Asset size exceeds 16 MiB.".into()));
+        return Err(Error::Validation(format!(
+            "Asset size exceeds {} MiB.",
+            limit / (1024 * 1024)
+        )));
     }
     Ok(bytes)
 }

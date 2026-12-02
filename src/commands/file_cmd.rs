@@ -5,12 +5,15 @@
 //! version, so a concurrent change stops the edit with a conflict. The local
 //! `.artifact-state.json` of any pulled copy is not touched; a later `push`
 //! from that copy stops at the conflict and asks for a fresh pull.
-use super::patch_payload::{body, chunks, entries, reject_type_files, Entry, Identity};
+use super::file_copy::CopyRequest;
+use super::file_patch;
+use super::patch_payload::{body, change, reject_type_files, Identity};
+use super::stage::stage;
 use super::Context;
-use crate::api::{artifact_id, validate_version, Attempt};
+use crate::api::{artifact_id, Attempt};
 use crate::cli::FileAction;
 use crate::error::{Error, Result};
-use crate::files::{read_local_file, FileBytes, MAX_BYTES};
+use crate::files::{FileBytes, MAX_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -44,13 +47,18 @@ pub(super) async fn run(context: &Context, action: FileAction) -> Result<Value> 
             split,
             dry_run,
             label,
+            copy_from,
+            source_version,
+            copy,
         } => {
-            patch(
+            let copies = CopyRequest::new(copy_from, source_version, copy)?;
+            file_patch::patch(
                 context,
                 &target,
                 &base_version,
                 &put,
                 &delete,
+                copies,
                 split,
                 dry_run,
                 label,
@@ -166,19 +174,29 @@ async fn replace(
         content_type: file.content_type.clone(),
         bytes: edited.into_bytes(),
     };
-    let group = entries(std::slice::from_ref(&put), &[])?;
+    let change = change(std::slice::from_ref(&put), &[], &[])?;
     let identity = identity(&metadata)?;
-    let request = body(&id, &metadata.version, &identity, &group, label.as_deref())?;
+    let request = body(
+        &id,
+        &metadata.version,
+        &identity,
+        &change.entries,
+        label.as_deref(),
+    )?;
     let mut result = json!({
         "artifact_id": id, "base_version": metadata.version, "path": path,
         "replacements": if all { matches } else { 1 },
         "sha256_before": format!("{:x}", Sha256::digest(&file.bytes)),
         "sha256_after": format!("{:x}", Sha256::digest(&put.bytes)),
     });
+    result["route"] = json!(change.route());
     if dry_run {
         result["dry_run"] = json!(true);
         result["remote_written"] = json!(false);
         return Ok(result);
+    }
+    if !change.staged.is_empty() {
+        stage(&client, Some(&id), &change.staged, &mut None).await?;
     }
     let deployed = client.deploy(&request, &Attempt::for_files()).await?;
     result["version"] = json!(deployed.version);
@@ -188,123 +206,7 @@ async fn replace(
     Ok(result)
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn patch(
-    context: &Context,
-    target: &str,
-    base_version: &str,
-    put: &[String],
-    delete: &[String],
-    split: bool,
-    dry_run: bool,
-    label: Option<String>,
-) -> Result<Value> {
-    validate_version(base_version)?;
-    let id = artifact_id(target)?;
-    let files = put
-        .iter()
-        .map(|spec| {
-            let (remote, local) = spec
-                .split_once('=')
-                .ok_or_else(|| Error::Validation("--put takes REMOTE_PATH=LOCAL_FILE.".into()))?;
-            read_local_file(Path::new(local), remote)
-        })
-        .collect::<Result<Vec<_>>>()?;
-    let all = entries(&files, delete)?;
-    let paths: Vec<String> = all.iter().map(|(path, _)| path.clone()).collect();
-    let groups = chunks(all, split)?;
-    let client = context.client()?;
-    let (metadata, listed) = client.list_files(&id, Some(base_version)).await?;
-    // The file list also marks type files when the details omit them.
-    let mut type_files = metadata.type_files();
-    type_files.extend(
-        listed
-            .iter()
-            .filter(|file| file.type_managed)
-            .map(|file| (file.path.clone(), file.sha256.clone())),
-    );
-    let identity = identity(&metadata)?;
-    reject_type_files(paths.iter().map(String::as_str), &type_files)?;
-    // Build every request now, so a bad label or size stops the change before any part is sent.
-    // Later parts use the version the earlier part returns, so size them with the longest allowed ID.
-    let longest = "v".repeat(128);
-    for (index, group) in groups.iter().enumerate() {
-        let label = (index + 1 == groups.len())
-            .then_some(label.as_deref())
-            .flatten();
-        body(&id, &longest, &identity, group, label)?;
-    }
-    let mut result = json!({
-        "artifact_id": id, "base_version": base_version, "put": files.len(),
-        "deleted": delete.len(), "parts": groups.len(), "paths": paths,
-    });
-    if dry_run {
-        let current = client.detail(&id, None).await?;
-        let live = current.live.unwrap_or(current.version);
-        result["live_version"] = json!(live);
-        result["would_conflict"] = json!(live != base_version);
-        result["dry_run"] = json!(true);
-        result["remote_written"] = json!(false);
-        return Ok(result);
-    }
-    let applied = send(
-        &client,
-        &id,
-        base_version,
-        &identity,
-        groups,
-        label.as_deref(),
-    )
-    .await?;
-    result["version"] = json!(applied.last());
-    result["applied_versions"] = json!(applied);
-    result["remote_written"] = json!(true);
-    Ok(result)
-}
-
-/// Send the groups in order. Each write's base is the version the previous one
-/// returned. A failure stops the run: later groups are never sent, because the
-/// next base would not be known after an unknown outcome.
-async fn send(
-    client: &crate::api::ApiClient,
-    id: &str,
-    base: &str,
-    identity: &Identity,
-    groups: Vec<Vec<Entry>>,
-    label: Option<&str>,
-) -> Result<Vec<String>> {
-    let total = groups.len();
-    let mut applied: Vec<String> = Vec::new();
-    let mut base = base.to_owned();
-    for (index, group) in groups.iter().enumerate() {
-        let label = (index + 1 == total).then_some(label).flatten();
-        let outcome = match body(id, &base, identity, group, label) {
-            Ok(request) => client.deploy(&request, &Attempt::for_files()).await,
-            Err(error) => Err(error),
-        };
-        match outcome {
-            Ok(deployed) => {
-                base = deployed.version.clone();
-                applied.push(deployed.version);
-            }
-            Err(error) if applied.is_empty() => return Err(error),
-            Err(error) => {
-                return Err(Error::SplitStopped {
-                    cause: Box::new(error),
-                    applied_versions: applied,
-                    pending_paths: groups[index..]
-                        .iter()
-                        .flatten()
-                        .map(|(path, _)| path.clone())
-                        .collect(),
-                })
-            }
-        }
-    }
-    Ok(applied)
-}
-
-fn identity(metadata: &crate::api::ArtifactMetadata) -> Result<Identity> {
+pub(super) fn identity(metadata: &crate::api::ArtifactMetadata) -> Result<Identity> {
     let missing = || Error::Protocol("The artifact details lack its title or favicon".into());
     Ok(Identity {
         title: metadata.title.clone().ok_or_else(missing)?,

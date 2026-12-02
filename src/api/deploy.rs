@@ -29,6 +29,14 @@ impl Attempt {
         }
     }
 
+    /// The first deploy of a staged create, whose ID the service reserved.
+    pub fn for_reserved() -> Self {
+        Self {
+            retry: Retry::CheckInfo,
+            ..Self::new()
+        }
+    }
+
     /// A partial update of single files. It cannot be rebuilt by `push --resend-attempt`.
     pub fn for_files() -> Self {
         Self {
