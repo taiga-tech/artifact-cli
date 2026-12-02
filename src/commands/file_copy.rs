@@ -73,6 +73,14 @@ pub(super) struct CopyPlan {
 }
 
 impl CopyPlan {
+    /// The content type each copied file will have, for sizing the request.
+    pub fn content_types(&self) -> Vec<&str> {
+        self.expected
+            .iter()
+            .map(|file| file.content_type.as_str())
+            .collect()
+    }
+
     pub fn items(&self) -> &[CopyItem] {
         &self.items
     }
@@ -88,15 +96,15 @@ impl CopyPlan {
 
     /// The service's answer must match the source's own file list.
     pub fn verify(&self, copied: &[Copied]) -> Result<()> {
-        let essence = |kind: &str| kind.split(';').next().unwrap_or("").trim().to_lowercase();
         for ((item, expected), answer) in self.items.iter().zip(&self.expected).zip(copied) {
+            // plan() only accepts files whose list entry has a hash and a size.
             let same = answer.path == item.path
                 && expected
                     .sha256
                     .as_deref()
-                    .is_none_or(|sha| sha.eq_ignore_ascii_case(&answer.sha256))
-                && expected.size.is_none_or(|size| size == answer.size)
-                && essence(&expected.content_type) == essence(&answer.content_type);
+                    .is_some_and(|sha| sha.eq_ignore_ascii_case(&answer.sha256))
+                && expected.size == Some(answer.size)
+                && expected.content_type == answer.content_type;
             if !same {
                 return Err(Error::Protocol(format!(
                     "The copy of {} does not match the source file, so nothing was published.",
@@ -133,7 +141,9 @@ pub(super) async fn plan(client: &ApiClient, request: &CopyRequest) -> Result<Co
             .ok_or_else(|| {
                 Error::Validation(format!("The source version has no file named {from}."))
             })?;
-        let refusal = if from == "index.html" {
+        let refusal = if file.sha256.is_none() || file.size.is_none() {
+            Some("the source's file list gives no hash or size to check the copy against")
+        } else if from == "index.html" {
             Some("the service does not copy an artifact's entry document")
         } else if file.type_managed {
             Some("it belongs to the source artifact's type")

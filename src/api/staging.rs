@@ -93,16 +93,24 @@ impl ApiClient {
             ));
         }
         let asked: BTreeSet<&str> = shas.iter().map(String::as_str).collect();
+        // For a new artifact the ID is already reserved, so report it with the failure.
+        let unusable = |error: Error| match slug {
+            None => Error::StagedCreate {
+                cause: Box::new(error),
+                artifact_id: answered.clone(),
+            },
+            Some(_) => error,
+        };
         let missing = raw
             .get("missing")
             .and_then(Value::as_array)
-            .ok_or_else(|| malformed("prepare"))?
+            .ok_or_else(|| unusable(malformed("prepare")))?
             .iter()
             .map(|sha| {
                 sha.as_str()
                     .filter(|sha| is_sha256(sha) && asked.contains(sha))
                     .map(str::to_owned)
-                    .ok_or_else(|| malformed("prepare"))
+                    .ok_or_else(|| unusable(malformed("prepare")))
             })
             .collect::<Result<_>>()?;
         Ok(Prepared {
@@ -192,6 +200,11 @@ impl ApiClient {
             })
             .collect()
     }
+}
+
+/// Check, before anything is sent, that every file fits an upload request.
+pub fn validate_stage_files(files: &[StageFile]) -> Result<()> {
+    group_by_size(files).map(|_| ())
 }
 
 fn entry(file: &StageFile) -> Value {

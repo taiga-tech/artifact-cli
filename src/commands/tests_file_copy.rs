@@ -43,6 +43,7 @@ async fn mount_source(server: &MockServer) {
                 {"path":"data/chart.png","contentType":"image/png","size":5,"sha256":CHART},
                 {"path":"index.html","contentType":"text/html","size":2},
                 {"path":"page.html","contentType":"text/html","size":2},
+                {"path":"unchecked.png","contentType":"image/png"},
                 {"path":"typed.js","contentType":"text/javascript","size":2,"src":{"slug":"t","ver":"t1"}}
             ]
         })))
@@ -127,6 +128,7 @@ async fn files_that_must_not_be_copied_are_refused_before_anything_is_sent() {
         ("index.html=other.html", "entry document"),
         ("page.html", "html page"),
         ("typed.js", "type file"),
+        ("unchecked.png", "no hash to check against"),
         ("absent.png", "missing"),
         ("data/chart.png=index.html", "page destination"),
     ] {

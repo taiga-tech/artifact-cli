@@ -51,7 +51,9 @@ pub use deploy::Attempt;
 pub use files_read::FileInfo;
 pub use models::{ArtifactMetadata, Deployment, RemoteAsset, Snapshot};
 pub use sharing_change::{Access, MemberChange};
-pub use staging::{Copied, CopyItem, Prepared, StageFile, UPLOAD_CHUNK, UPLOAD_REQUEST_MAX};
+pub use staging::{
+    validate_stage_files, Copied, CopyItem, Prepared, StageFile, UPLOAD_CHUNK, UPLOAD_REQUEST_MAX,
+};
 
 use crate::error::{Error, Result};
 use limits::{encode_request, encode_request_within, read_limited};

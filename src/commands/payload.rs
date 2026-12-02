@@ -8,6 +8,10 @@ use serde_json::{json, Map, Value};
 /// The most one staged file may hold, in original bytes.
 pub(super) const STAGE_FILE_MAX: usize = crate::files::MAX_STAGED_FILE_BYTES;
 
+/// Room kept in a direct request for what is added after the route is chosen
+/// (a capability declaration, a reserved ID).
+const HEADROOM: usize = 256 * 1024;
+
 /// How a deploy reaches the service: the files inside the request, or
 /// staged first and referenced by `sha256`.
 pub(super) struct Plan {
@@ -47,7 +51,7 @@ pub(super) fn plan(
     label: Option<&str>,
 ) -> Result<Plan> {
     let (mut body, size) = unchecked(bundle, title, favicon, id, base, label)?;
-    if size <= MAX_BYTES {
+    if size + HEADROOM <= MAX_BYTES {
         return Ok(Plan {
             body,
             staged: Vec::new(),
@@ -82,6 +86,7 @@ pub(super) fn plan(
             size: size as u64,
         });
     }
+    crate::api::validate_stage_files(&staged)?;
     body["manifest"] = Value::Object(manifest);
     let encoded = serde_json::to_vec(&body)
         .map_err(|_| Error::Validation("Cannot encode upload".into()))?

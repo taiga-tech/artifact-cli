@@ -73,12 +73,14 @@ pub(super) async fn patch(
     // the longest allowed version ID.
     let mut planned = change.entries.clone();
     if let Some(plan) = &copy_plan {
-        planned.extend(plan.items().iter().map(|item| {
-            (
-                item.path.clone(),
-                json!({"sha256": "0".repeat(64), "contentType": "application/octet-stream"}),
-            )
-        }));
+        planned.extend(plan.items().iter().zip(plan.content_types()).map(
+            |(item, content_type)| {
+                (
+                    item.path.clone(),
+                    json!({"sha256": "0".repeat(64), "contentType": content_type}),
+                )
+            },
+        ));
     }
     let groups = chunks(planned, split)?;
     let longest = "v".repeat(128);
@@ -99,6 +101,7 @@ pub(super) async fn patch(
     }
     if let Some(plan) = &copy_plan {
         result["copy"] = plan.describe();
+        result["copied_files"] = json!(plan.items().len());
     }
     if dry_run {
         let current = client.detail(&id, None).await?;

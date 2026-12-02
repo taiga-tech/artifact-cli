@@ -43,7 +43,7 @@ CLIはファイル名をキーにしたmanifestを送信します。次のJSON�
 }
 ```
 
-新規作成時、CLIは `slug` と `baseVersion` を省略します。更新時、CLIは更新先の `slug` と基準となる `baseVersion` を指定します。`mode: replace` は配信ファイル一式の置換を表します。`push`・`create`・`rollback` は `mode: replace` を使い、`file replace`・`file patch` は `mode: patch` を使います。
+新規作成時、CLIは `slug` と `baseVersion` を省略します（ファイルを先に預ける経路では、予約したIDを `slug` に指定し、`baseVersion` は省略します）。更新時、CLIは更新先の `slug` と基準となる `baseVersion` を指定します。`mode: replace` は配信ファイル一式の置換を表します。`push`・`create`・`rollback` は `mode: replace` を使い、`file replace`・`file patch` は `mode: patch` を使います。
 
 `mode: patch` について、2026-12-02に検証用Artifactで次のことを確かめました。
 

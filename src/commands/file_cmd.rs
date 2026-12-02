@@ -13,7 +13,7 @@ use super::Context;
 use crate::api::{artifact_id, Attempt};
 use crate::cli::FileAction;
 use crate::error::{Error, Result};
-use crate::files::{FileBytes, MAX_BYTES};
+use crate::files::{FileBytes, MAX_STAGED_FILE_BYTES};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -159,9 +159,9 @@ async fn replace(
     let count = if all { matches } else { 1 };
     // Check the size before building the result, so a huge --new cannot exhaust memory.
     let grown = text.len() + count * new.len().saturating_sub(old.len());
-    if grown > MAX_BYTES {
+    if grown > MAX_STAGED_FILE_BYTES {
         return Err(Error::Validation(
-            "The edited file would exceed 16 MiB.".into(),
+            "The edited file would exceed 18 MiB.".into(),
         ));
     }
     let edited = if all {

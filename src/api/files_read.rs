@@ -2,7 +2,7 @@
 use super::snapshot::validate_entries;
 use super::{ApiClient, ArtifactMetadata, RemoteAsset};
 use crate::error::{Error, Result};
-use crate::files::MAX_BYTES;
+use crate::files::MAX_STAGED_FILE_BYTES;
 use serde::Serialize;
 
 /// One file of a version, as the service lists it.
@@ -62,7 +62,7 @@ impl ApiClient {
             .find(|entry| entry.path == path)
             .ok_or_else(|| Error::Validation("The version has no file at that path.".into()))?;
         let bytes = self
-            .download_entry(&metadata, token, entry, MAX_BYTES)
+            .download_entry(&metadata, token, entry, MAX_STAGED_FILE_BYTES)
             .await?;
         let type_managed = entry.src.is_some();
         let asset = RemoteAsset {
