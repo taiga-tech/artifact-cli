@@ -340,6 +340,7 @@ async fn type_files_are_rejected_even_when_the_details_omit_the_file_list() {
         .and(path("/_f/v1/_files.json"))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(json!({"ver":"v1","files":{
+                "index.html":{"contentType":"text/html","size":2,"sha256":sha("hi")},
                 "notes.txt":{"contentType":"text/plain","size":NOTES.len(),"sha256":sha(NOTES)},
                 "artifact-type/app.js":{"contentType":"text/javascript","size":TYPE_JS.len(),
                     "sha256":sha(TYPE_JS),"src":{"slug":"t","ver":"t1"}}
@@ -359,13 +360,38 @@ async fn type_files_are_rejected_even_when_the_details_omit_the_file_list() {
     )
     .await
     .unwrap_err();
-    assert!(matches!(replaced, Error::Validation(_)), "{replaced:?}");
+    assert!(
+        replaced
+            .to_string()
+            .contains("belong to the artifact's type"),
+        "{replaced:?}"
+    );
     let patched = file_cmd::run(
         &context(&server),
         patch("v1", vec![], vec!["artifact-type/app.js"], false, false),
     )
     .await
     .unwrap_err();
-    assert!(matches!(patched, Error::Validation(_)), "{patched:?}");
+    assert!(
+        patched
+            .to_string()
+            .contains("belong to the artifact's type"),
+        "{patched:?}"
+    );
+    assert!(posts(&server).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_replace_all_that_would_exceed_16_mib_is_refused_before_building_it() {
+    let server = serve("v1").await;
+    mount_deploy(&server, "v2").await;
+    let huge = "x".repeat(crate::files::MAX_BYTES);
+    let error = file_cmd::run(
+        &context(&server),
+        replace("notes.txt", "two", &huge, true, false),
+    )
+    .await
+    .unwrap_err();
+    assert!(error.to_string().contains("16 MiB"), "{error}");
     assert!(posts(&server).await.is_empty());
 }

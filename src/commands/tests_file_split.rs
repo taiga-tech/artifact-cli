@@ -117,10 +117,18 @@ async fn the_middle_part_failing_leaves_two_parts_pending() {
     .unwrap_err();
     let json = error.as_json();
     assert_eq!(json["error"]["applied_versions"], json!(["v2"]));
+    let pending: Vec<_> = json["error"]["pending_paths"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|path| path.as_str().unwrap())
+        .collect();
+    assert_eq!(pending.len(), 344);
     assert_eq!(
-        json["error"]["pending_paths"].as_array().unwrap().len(),
-        344
+        pending[0], "bulk/f256.txt",
+        "the part that failed is listed first"
     );
+    assert_eq!(pending[343], "bulk/f599.txt");
     assert!(error.to_string().contains("v2"), "{error}");
     assert_eq!(posts(&server).await.len(), 2);
 }
@@ -148,4 +156,28 @@ async fn a_dry_run_reports_a_base_that_is_no_longer_live() {
     .unwrap();
     assert_eq!(dry["live_version"], "v1");
     assert_eq!(dry["would_conflict"], false);
+}
+
+#[tokio::test]
+async fn a_dry_run_flags_a_base_when_another_version_is_live() {
+    let server = serve("v2").await;
+    wiremock::Mock::given(wiremock::matchers::method("GET"))
+        .and(wiremock::matchers::path(format!("/api/frame/{ID}")))
+        .and(wiremock::matchers::query_param("ver", "v1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "ver":"v1","live":"v2","title":"Notes","favicon":"*","assetToken":"asset-token",
+            "files":[{"path":"index.html","contentType":"text/html","size":2},
+                     {"path":"notes.txt","contentType":"text/plain","size":12}]
+        })))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let dry = file_cmd::run(
+        &context(&server),
+        patch("v1", vec![], vec!["notes.txt"], false, true),
+    )
+    .await
+    .unwrap();
+    assert_eq!(dry["live_version"], "v2");
+    assert_eq!(dry["would_conflict"], true);
 }

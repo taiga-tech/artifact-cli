@@ -226,18 +226,21 @@ async fn patch(
     let identity = identity(&metadata)?;
     reject_type_files(paths.iter().map(String::as_str), &type_files)?;
     // Build every request now, so a bad label or size stops the change before any part is sent.
+    // Later parts use the version the earlier part returns, so size them with the longest allowed ID.
+    let longest = "v".repeat(128);
     for (index, group) in groups.iter().enumerate() {
         let label = (index + 1 == groups.len())
             .then_some(label.as_deref())
             .flatten();
-        body(&id, base_version, &identity, group, label)?;
+        body(&id, &longest, &identity, group, label)?;
     }
     let mut result = json!({
         "artifact_id": id, "base_version": base_version, "put": files.len(),
         "deleted": delete.len(), "parts": groups.len(), "paths": paths,
     });
     if dry_run {
-        let live = client.detail(&id, None).await?.version;
+        let current = client.detail(&id, None).await?;
+        let live = current.live.unwrap_or(current.version);
         result["live_version"] = json!(live);
         result["would_conflict"] = json!(live != base_version);
         result["dry_run"] = json!(true);
