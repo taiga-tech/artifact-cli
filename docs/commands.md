@@ -257,9 +257,36 @@ artifact file patch "$ARTIFACT_ID" --base-version 'file listで確認したバ�
 
 どの操作も、変更前の版を更新条件（`baseVersion`）に使います。`file replace` は読み取った版を使い、`file patch` は指定した版を使います。現在の版で補ったり、条件を外したりしません。他の更新が入っていると競合（終了コード4）で止まります。型が管理するファイルの変更は、送る前に拒否します。ローカルの `.artifact-state.json` には触れません。そのため、取得済みのコピーからの次の `push` は競合で止まり、新しいディレクトリへの `pull` から作り直します。
 
-256件または16 MiB（エンコード後）を超える変更は、既定では拒否します。`--split` を付けると、パスの順に複数回へ分けて送ります。各回の更新条件は直前の回が返したバージョンです。途中で失敗したら、以降は送りません。2回目以降で失敗した場合、エラーの `applied_versions` に反映済みのバージョン、`pending_paths` に反映を確認できていないパス（失敗した回と未送信の回）を `--json` で出力します（通常の表示には反映済みのバージョンと件数が出ます）。1回目で失敗した場合は通常のエラーです。送る前に、すべての回のラベルとエンコード後のサイズを検証します。1ファイルでも1回に収まらない大きさのものは送れません。
+1回の書き込みに載せられるのは256件までです。それを超える変更は、既定では拒否します。`--split` を付けると、パスの順に複数回へ分けて送ります。各回の更新条件は直前の回が返したバージョンです。途中で失敗したら、以降は送りません。2回目以降で失敗した場合、エラーの `applied_versions` に反映済みのバージョン、`pending_paths` に反映を確認できていないパス（失敗した回と未送信の回）を `--json` で出力します（通常の表示には反映済みのバージョンと件数が出ます）。1回目で失敗した場合は通常のエラーです。送る前に、すべての回のラベルとエンコード後のサイズを検証します。大きな内容は、次の「大きな送信」の経路で先に預けるため、分割の単位は件数だけです。
 
 結果が不明（`outcome_unknown`、終了コード5）の場合、`attempt_id` を返しますが、`push --resend-attempt` では再送できません。`history` と `file list` で反映を確認します。`file replace` と `file patch` の `--dry-run` は、読み取りだけを行い、何も送りません。`file patch --dry-run` は現在のバージョン（`live_version`）と比べて、基準が古ければ `would_conflict: true` を返します。`file replace` は実行のたびに現在のファイルを読み直すため、`--dry-run` のあとに他の更新が入ると、実行時には別の版を基準にします。
+
+## 大きな送信とコピー
+
+`create`・`push`（`--resend-attempt` を含む）・`rollback`・`file patch` は、エンコード後の本文が16 MiBを超えると、自動で次の経路に切り替えます。
+
+1. `index.html` 以外のファイルの内容を先に預けます（`prepare` で足りないものを確かめ、`upload` で預けます）。
+2. deployでは、預けたファイルを `sha256` で参照します。`index.html` は常に本文に載せます。
+
+- 経路は、エンコード後のサイズだけで決めます。`create --dry-run`・`push --dry-run`・`rollback --dry-run`・`file patch --dry-run` は、`route`（`direct` か `staged`）と、`staged` では `staged_files`・`staged_bytes` を表示します。`create --dry-run` と `push --dry-run` は通信もローカル書き込みもしません。
+- 預けるだけでは何も公開されません。同じ内容は何度預けても害がないため、預ける段階で失敗したら、同じコマンドをそのまま再実行できます（`outcome_unknown` にはなりません）。
+- 1ファイルは18 MiB（元のバイト数）まで、`index.html` は本文に載るため16 MiB未満です。1回のuploadは15 MiB程度にまとめて送ります。
+- サービスの応答が、送った内容（パス・ハッシュ・サイズ）と違う場合、CLIはdeployしません。
+- `create` が経路を使うと、サービスが新しいArtifact IDを先に予約します。deployの前に失敗した場合、エラーの `reserved_artifact_id` にそのIDが出ます。まだArtifactは作られていません。結果が不明（`outcome_unknown`）のときは、`info` でそのIDが存在するか確かめます。存在すれば、そのArtifactを使います。存在しなければ、`create` をやり直せます。ローカルの設定は、deployが成功するまで保存しません。
+- `push --resend-attempt` も同じ経路を通ります。内容を預け直してから、同じ `attempt_id` でdeployを再送します。
+
+### 他のArtifactからのコピー
+
+```bash
+artifact file patch "$TARGET_ID" --base-version 'file listで確認したバージョン' \
+  --copy-from "$SOURCE_ID" --copy data/chart.png=images/chart.png --copy data/other.png
+```
+
+- `--copy-from`: コピー元のArtifact（IDまたはURL）。`--copy SOURCE_PATH[=DEST_PATH]` を1つ以上と組み合わせます。`DEST_PATH` を省略すると、同じパスに入ります。
+- `--source-version`: コピー元の版。省略すると、計画した時点の現在の版を使います。どちらの場合も、版を固定して `copy.source_version` に表示します。
+- コピーできないもの：コピー元の `index.html`、型が管理するファイル、HTMLとXML（コピーした内容はローカルの検証を通らないため。読み取って `--put` で送ります）。コピー先が `index.html` や型が管理するパスの場合も拒否します。
+- サービスの応答は、コピー元の一覧の `sha256`・サイズ・種類と照合し、一致しなければdeployしません。
+- `--dry-run` はコピー元を読み取るだけで、何もコピーしません。組織をまたぐコピーはCLIから要求しません。
 
 ## 更新
 
