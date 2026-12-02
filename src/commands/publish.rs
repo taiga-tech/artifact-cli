@@ -1,5 +1,6 @@
 use super::declare::Declaration;
-use super::payload::{payload, preview, record_saved};
+use super::payload::{plan, preview, record_saved};
+use super::stage::{stage, with_reserved};
 use super::typed::exclude_type_files;
 use super::Context;
 use crate::api::{artifact_id, validate_version, Attempt};
@@ -48,20 +49,38 @@ pub(super) async fn create(
     if !dry_run {
         project.ensure_new()?;
     }
-    let mut body = payload(&bundle, &title, "*", None, None, label.as_deref())?;
+    let plan = plan(&bundle, &title, "*", None, None, label.as_deref())?;
     if dry_run {
-        let mut result = preview(&bundle, &body, "create")?;
+        let mut result = preview(&bundle, &plan.body, "create")?;
+        plan.describe(&mut result);
         if let Some(declaration) = &declaration {
             result["declaration"] = declaration.preview();
         }
         return Ok(result);
     }
     let client = context.client()?;
+    let route = plan.route();
+    let (mut body, staged) = (plan.body, plan.staged);
     let declared = match &declaration {
         Some(declaration) => Some(declaration.apply(&client, None, &mut body).await?),
         None => None,
     };
-    let deployed = client.deploy(&body, &Attempt::new()).await?;
+    // A staged create reserves its ID first. Staging publishes nothing, so a
+    // failure before the deploy only leaves that ID unused.
+    let mut reserved = None;
+    let attempt = if staged.is_empty() {
+        Attempt::new()
+    } else {
+        let slug = stage(&client, None, &staged, &mut reserved)
+            .await
+            .map_err(|error| with_reserved(error, &reserved))?;
+        body["slug"] = json!(slug);
+        Attempt::for_reserved()
+    };
+    let deployed = client
+        .deploy(&body, &attempt)
+        .await
+        .map_err(|error| with_reserved(error, &reserved))?;
     project.config.artifact = deployed.artifact_id.clone();
     let state = State::new(&project.config, deployed.version.clone(), bundle.sha256);
     // Preserve the new ID even if the follow-up permission operation fails.
@@ -73,6 +92,7 @@ pub(super) async fn create(
         result["declaration"] = declared;
     }
     result["remote_created"] = json!(true);
+    result["route"] = json!(route);
     result["files"] = json!(bundle.manifest.len());
     match client.ensure_private(&deployed.artifact_id).await {
         Ok(()) => {
@@ -160,7 +180,7 @@ pub(super) async fn push_checked(
             })
             .collect();
         let (upload, excluded) = exclude_type_files(&bundle, &recorded)?;
-        let body = payload(
+        let plan = plan(
             &upload,
             explicit_title
                 .as_deref()
@@ -171,7 +191,8 @@ pub(super) async fn push_checked(
             base.as_deref(),
             options.label.as_deref(),
         )?;
-        let mut result = preview(&upload, &body, "push")?;
+        let mut result = preview(&upload, &plan.body, "push")?;
+        plan.describe(&mut result);
         result["type_files_excluded"] = json!(excluded);
         result["requires_base_version"] = json!(base.is_none());
         result["remote_checked"] = json!(false);
@@ -204,7 +225,7 @@ pub(super) async fn push_checked(
         .or(current.title)
         .or(configured_title)
         .unwrap_or_else(|| "Artifact".into());
-    let mut body = payload(
+    let plan = plan(
         &upload,
         &title,
         current.favicon.as_deref().unwrap_or("*"),
@@ -212,10 +233,17 @@ pub(super) async fn push_checked(
         Some(&base),
         options.label.as_deref(),
     )?;
+    let route = plan.route();
+    let (mut body, staged) = (plan.body, plan.staged);
     let declared = match &options.declaration {
         Some(declaration) => Some(declaration.apply(&client, Some(&id), &mut body).await?),
         None => None,
     };
+    // Staging is repeatable and publishes nothing, so a resent attempt runs it
+    // again before resending the deploy with the same attempt ID.
+    if !staged.is_empty() {
+        stage(&client, Some(&id), &staged, &mut None).await?;
+    }
     let deployed = client.deploy(&body, &attempt).await?;
     // A replay answers with the version the first send created. Adopt it as the
     // local baseline only if it holds exactly the files this push sent.
@@ -227,6 +255,7 @@ pub(super) async fn push_checked(
     let mut result = serde_json::to_value(&deployed)
         .map_err(|_| Error::Protocol("Cannot encode deployment result".into()))?;
     result["files"] = json!(upload.manifest.len());
+    result["route"] = json!(route);
     result["type_files_excluded"] = json!(excluded);
     result["base_version"] = json!(base);
     if let Some(declared) = declared {

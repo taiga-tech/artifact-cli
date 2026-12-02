@@ -166,7 +166,7 @@ pub(super) fn validate_entries(entries: &[FileEntry], count: Option<usize>) -> R
     Ok(())
 }
 
-fn valid_mime(value: &str) -> bool {
+pub(super) fn valid_mime(value: &str) -> bool {
     if value.len() > 256 || value.chars().any(char::is_control) {
         return false;
     }

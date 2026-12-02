@@ -1,0 +1,170 @@
+//! Copying files from another artifact into one.
+//!
+//! The source version is fixed first, so the plan, the dry run and the copy all
+//! name the same files. Copied content skips the checks a local file passes, so
+//! pages and XML documents are not copied, and every answer is compared with
+//! what the source's file list said before a deploy may refer to it.
+use crate::api::{artifact_id, ApiClient, Copied, CopyItem, FileInfo};
+use crate::error::{Error, Result};
+use crate::files::validate_path;
+use serde_json::{json, Value};
+
+/// What the user asked to copy, before anything is read.
+pub(super) struct CopyRequest {
+    source: String,
+    version: Option<String>,
+    /// `(source path, destination path)`.
+    paths: Vec<(String, String)>,
+}
+
+impl CopyRequest {
+    /// Parse `--copy-from`, `--source-version` and `--copy`. No copy is asked
+    /// for when `--copy-from` and `--copy` are both absent.
+    pub fn new(
+        source: Option<String>,
+        version: Option<String>,
+        specs: Vec<String>,
+    ) -> Result<Option<Self>> {
+        let Some(source) = source else {
+            if !specs.is_empty() || version.is_some() {
+                return Err(Error::Validation(
+                    "--copy and --source-version need --copy-from.".into(),
+                ));
+            }
+            return Ok(None);
+        };
+        if specs.is_empty() {
+            return Err(Error::Validation(
+                "--copy-from needs at least one --copy SOURCE_PATH[=DEST_PATH].".into(),
+            ));
+        }
+        let mut paths = Vec::new();
+        for spec in specs {
+            let (from, to) = spec.split_once('=').unwrap_or((&spec, &spec));
+            validate_path(from)?;
+            validate_path(to)?;
+            if to == "index.html" {
+                return Err(Error::Validation(
+                    "index.html cannot be a copy destination; put it from a local file instead."
+                        .into(),
+                ));
+            }
+            paths.push((from.to_owned(), to.to_owned()));
+        }
+        Ok(Some(Self {
+            source,
+            version,
+            paths,
+        }))
+    }
+
+    /// The destination paths, for the checks every changed path goes through.
+    pub fn destinations(&self) -> Vec<String> {
+        self.paths.iter().map(|(_, to)| to.clone()).collect()
+    }
+}
+
+/// A copy whose source version is fixed and whose files were found.
+pub(super) struct CopyPlan {
+    pub source: String,
+    pub version: String,
+    items: Vec<CopyItem>,
+    expected: Vec<FileInfo>,
+}
+
+impl CopyPlan {
+    pub fn items(&self) -> &[CopyItem] {
+        &self.items
+    }
+
+    pub fn describe(&self) -> Value {
+        json!({
+            "source_artifact": self.source,
+            "source_version": self.version,
+            "files": self.items.iter().map(|item| json!({
+                "from": item.from_path, "to": item.path})).collect::<Vec<_>>(),
+        })
+    }
+
+    /// The service's answer must match the source's own file list.
+    pub fn verify(&self, copied: &[Copied]) -> Result<()> {
+        let essence = |kind: &str| kind.split(';').next().unwrap_or("").trim().to_lowercase();
+        for ((item, expected), answer) in self.items.iter().zip(&self.expected).zip(copied) {
+            let same = answer.path == item.path
+                && expected
+                    .sha256
+                    .as_deref()
+                    .is_none_or(|sha| sha.eq_ignore_ascii_case(&answer.sha256))
+                && expected.size.is_none_or(|size| size == answer.size)
+                && essence(&expected.content_type) == essence(&answer.content_type);
+            if !same {
+                return Err(Error::Protocol(format!(
+                    "The copy of {} does not match the source file, so nothing was published.",
+                    item.from_path
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn refused_type(content_type: &str) -> bool {
+    let essence = content_type
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_lowercase();
+    essence.contains("html") || essence.ends_with("xml")
+}
+
+/// Fix the source version and check every file named. Reads only.
+pub(super) async fn plan(client: &ApiClient, request: &CopyRequest) -> Result<CopyPlan> {
+    let source = artifact_id(&request.source)?;
+    let (metadata, listed) = client
+        .list_files(&source, request.version.as_deref())
+        .await?;
+    let mut items = Vec::new();
+    let mut expected = Vec::new();
+    for (from, to) in &request.paths {
+        let file = listed
+            .iter()
+            .find(|file| &file.path == from)
+            .ok_or_else(|| {
+                Error::Validation(format!("The source version has no file named {from}."))
+            })?;
+        let refusal = if from == "index.html" {
+            Some("the service does not copy an artifact's entry document")
+        } else if file.type_managed {
+            Some("it belongs to the source artifact's type")
+        } else if refused_type(&file.content_type) {
+            Some("pages and XML documents are not copied because copied content skips local checks; read it and put it from a local file instead")
+        } else {
+            None
+        };
+        if let Some(why) = refusal {
+            return Err(Error::Validation(format!(
+                "{from} cannot be copied: {why}."
+            )));
+        }
+        items.push(CopyItem {
+            path: to.clone(),
+            from_slug: source.clone(),
+            from_path: from.clone(),
+            version: metadata.version.clone(),
+        });
+        expected.push(FileInfo {
+            path: file.path.clone(),
+            content_type: file.content_type.clone(),
+            size: file.size,
+            sha256: file.sha256.clone(),
+            type_managed: false,
+        });
+    }
+    Ok(CopyPlan {
+        source,
+        version: metadata.version,
+        items,
+        expected,
+    })
+}

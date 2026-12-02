@@ -23,6 +23,9 @@ pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// Local copy limits, matching the service's per-artifact caps. A typed
 /// artifact's local copy includes type files that are never uploaded, so
 /// pulls and collection are bounded here and uploads by the limits above.
+/// The most one staged file may hold, in original bytes (the service accepted
+/// 21 MiB; the CLI stays at 20 MiB).
+pub const MAX_STAGED_FILE_BYTES: usize = 20 * 1024 * 1024;
 pub const MAX_LOCAL_FILES: usize = 4080;
 pub const MAX_LOCAL_BYTES: usize = 256 * 1024 * 1024;
 

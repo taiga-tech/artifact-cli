@@ -1,17 +1,108 @@
 //! Building and previewing deploy request bodies.
+use crate::api::StageFile;
 use crate::api::{artifact_id, validate_version};
 use crate::error::{Error, Result};
-use crate::files::{Bundle, MAX_BYTES, MAX_FILES};
-use serde_json::{json, Value};
+use crate::files::{decoded_len, Bundle, MAX_BYTES, MAX_FILES};
+use serde_json::{json, Map, Value};
 
-pub(super) fn payload(
+/// The most one staged file may hold, in original bytes.
+pub(super) const STAGE_FILE_MAX: usize = crate::files::MAX_STAGED_FILE_BYTES;
+
+/// How a deploy reaches the service: the files inside the request, or
+/// staged first and referenced by `sha256`.
+pub(super) struct Plan {
+    pub body: Value,
+    pub staged: Vec<StageFile>,
+}
+
+impl Plan {
+    pub fn route(&self) -> &'static str {
+        if self.staged.is_empty() {
+            "direct"
+        } else {
+            "staged"
+        }
+    }
+
+    /// Add the route and its counts to a dry-run or result.
+    pub fn describe(&self, result: &mut Value) {
+        result["route"] = json!(self.route());
+        if !self.staged.is_empty() {
+            result["staged_files"] = json!(self.staged.len());
+            result["staged_bytes"] = json!(self.staged.iter().map(|f| f.size).sum::<u64>());
+        }
+    }
+}
+
+/// Choose the route from the encoded size alone, so a dry run can name it
+/// without contacting the service. The body goes direct while it fits
+/// `MAX_BYTES`; beyond that every file but `index.html` is staged. The page
+/// itself always stays in the request.
+pub(super) fn plan(
     bundle: &Bundle,
     title: &str,
     favicon: &str,
     id: Option<&str>,
     base: Option<&str>,
     label: Option<&str>,
-) -> Result<Value> {
+) -> Result<Plan> {
+    let (mut body, size) = unchecked(bundle, title, favicon, id, base, label)?;
+    if size <= MAX_BYTES {
+        return Ok(Plan {
+            body,
+            staged: Vec::new(),
+        });
+    }
+    let mut manifest = Map::new();
+    let mut staged = Vec::new();
+    for (path, file) in &bundle.manifest {
+        if path == "index.html" {
+            manifest.insert(path.clone(), json!(file));
+            continue;
+        }
+        let size = decoded_len(file);
+        if size > STAGE_FILE_MAX {
+            return Err(Error::Validation(format!(
+                "{path} is larger than 20 MiB, the most one file may hold."
+            )));
+        }
+        let sha =
+            bundle.sha256.get(path).cloned().ok_or_else(|| {
+                Error::Validation("Cannot stage a file without its SHA-256".into())
+            })?;
+        manifest.insert(
+            path.clone(),
+            json!({"sha256": sha, "contentType": file.content_type}),
+        );
+        staged.push(StageFile {
+            path: path.clone(),
+            content: file.content.clone(),
+            content_type: file.content_type.clone(),
+            sha256: sha,
+            size: size as u64,
+        });
+    }
+    body["manifest"] = Value::Object(manifest);
+    let encoded = serde_json::to_vec(&body)
+        .map_err(|_| Error::Validation("Cannot encode upload".into()))?
+        .len();
+    if encoded > MAX_BYTES {
+        return Err(Error::Validation(
+            "index.html is too large to send with the request (16 MiB); the page itself cannot be staged.".into(),
+        ));
+    }
+    Ok(Plan { body, staged })
+}
+
+/// The direct request and its encoded size, before any size limit is applied.
+fn unchecked(
+    bundle: &Bundle,
+    title: &str,
+    favicon: &str,
+    id: Option<&str>,
+    base: Option<&str>,
+    label: Option<&str>,
+) -> Result<(Value, usize)> {
     validate_label(title, "title", 256)?;
     validate_label(favicon, "favicon", 64)?;
     if let Some(label) = label {
@@ -37,12 +128,7 @@ pub(super) fn payload(
     let size = serde_json::to_vec(&body)
         .map_err(|_| Error::Validation("Cannot encode upload".into()))?
         .len();
-    if size > MAX_BYTES {
-        return Err(Error::Validation(
-            "The complete encoded upload exceeds 16 MiB".into(),
-        ));
-    }
-    Ok(body)
+    Ok((body, size))
 }
 
 pub(super) fn validate_label(text: &str, name: &str, max: usize) -> Result<()> {

@@ -6,17 +6,26 @@ use std::io::{self, Write};
 use super::MAX_BYTES;
 
 pub(super) fn encode_request(body: &Value) -> Result<Vec<u8>> {
-    let mut buffer = LimitedBuffer(Vec::new());
-    serde_json::to_writer(&mut buffer, body)
-        .map_err(|_| Error::Validation("Encoded upload exceeds 16 MiB".into()))?;
+    encode_request_within(body, MAX_BYTES)
+}
+
+/// Encode a request body, refusing one larger than `limit` bytes.
+pub(super) fn encode_request_within(body: &Value, limit: usize) -> Result<Vec<u8>> {
+    let mut buffer = LimitedBuffer(Vec::new(), limit);
+    serde_json::to_writer(&mut buffer, body).map_err(|_| {
+        Error::Validation(format!(
+            "Encoded request exceeds {} MiB",
+            limit / (1024 * 1024)
+        ))
+    })?;
     Ok(buffer.0)
 }
 
-struct LimitedBuffer(Vec<u8>);
+struct LimitedBuffer(Vec<u8>, usize);
 
 impl Write for LimitedBuffer {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        if bytes.len() > MAX_BYTES.saturating_sub(self.0.len()) {
+        if bytes.len() > self.1.saturating_sub(self.0.len()) {
             return Err(io::Error::other("Request size limit exceeded"));
         }
         self.0.extend_from_slice(bytes);

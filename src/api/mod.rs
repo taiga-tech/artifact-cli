@@ -16,6 +16,7 @@ mod sharing;
 mod sharing_change;
 mod short_id;
 mod snapshot;
+mod staging;
 #[cfg(test)]
 mod tests_sharing;
 #[cfg(test)]
@@ -50,9 +51,10 @@ pub use deploy::Attempt;
 pub use files_read::FileInfo;
 pub use models::{ArtifactMetadata, Deployment, RemoteAsset, Snapshot};
 pub use sharing_change::{Access, MemberChange};
+pub use staging::{Copied, CopyItem, Prepared, StageFile, UPLOAD_CHUNK, UPLOAD_REQUEST_MAX};
 
 use crate::error::{Error, Result};
-use limits::{encode_request, read_limited};
+use limits::{encode_request, encode_request_within, read_limited};
 use reqwest::{
     header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE},
     Client, Method, Response,
@@ -167,6 +169,16 @@ impl ApiClient {
             return Ok(text);
         }
         String::from_utf8(bytes).map_err(|_| Error::Protocol("API returned invalid text".into()))
+    }
+
+    /// A JSON POST whose body may be up to `limit` bytes instead of the usual 16 MiB.
+    async fn post_within(&self, path: &str, body: &Value, limit: usize) -> Result<Value> {
+        let bytes = encode_request_within(body, limit)?;
+        let answer = self
+            .send(Method::POST, path, Some(bytes), HeaderMap::new())
+            .await?;
+        serde_json::from_slice(&answer)
+            .map_err(|_| Error::Protocol("API returned invalid JSON".into()))
     }
 
     async fn request(

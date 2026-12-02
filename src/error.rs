@@ -54,6 +54,12 @@ pub enum Error {
         applied_versions: Vec<String>,
         pending_paths: Vec<String>,
     },
+    /// A create that staged its files failed after the service reserved an ID.
+    #[error("{cause} The service reserved the artifact ID {artifact_id} for this create. Run info {artifact_id} to see whether it was created; do not rerun create until you know.")]
+    StagedCreate {
+        cause: Box<Error>,
+        artifact_id: String,
+    },
 }
 
 /// How a write with an unknown outcome can be retried safely.
@@ -71,6 +77,8 @@ pub enum Retry {
     CheckDocument,
     /// Not resendable; `history` and `file list` show whether the change was applied.
     CheckFiles,
+    /// Not resendable; `info` on the reserved artifact ID shows whether it was created.
+    CheckInfo,
 }
 
 impl Retry {
@@ -80,6 +88,7 @@ impl Retry {
             Self::PushResend => "Do not rerun the same command. Check artifact history, or run push again with --resend-attempt <attempt_id> to resend this attempt safely.",
             Self::CheckDocument => "Do not rerun the same command. Read the document with db get to see whether the write was applied, then retry with its version.",
             Self::CheckFiles => "Do not rerun the same command and do not use push --resend-attempt. Run history and file list to see whether the change was applied, and make the change again from the version you find there only if the change is not already applied; a replacement whose new text still contains the old text must not be applied twice.",
+            Self::CheckInfo => "Do not rerun create. Run info on the reserved artifact ID (see reserved_artifact_id) and history to see whether it was created; if it was, use that artifact instead of creating another.",
             Self::CheckAssets => "Do not rerun the same command. Run assets list and compare sha256 values to see whether the change was applied.",
             Self::CommentId => "Do not rerun the same command without --id. Run comments list --thread <thread> to see whether a Claude reply is there. If not, rerun comments reply with --id <attempt_id>; the same --id is not posted twice (the service answers replayed or summon_already_answered).",
         }
@@ -138,7 +147,7 @@ impl Error {
             Self::NotDeclared => "capability_not_declared",
             Self::AlreadyAnswered => "summon_already_answered",
             Self::DocumentConflict => "version_conflict",
-            Self::SplitStopped { cause, .. } => cause.code(),
+            Self::SplitStopped { cause, .. } | Self::StagedCreate { cause, .. } => cause.code(),
         }
     }
 
@@ -152,7 +161,9 @@ impl Error {
             Self::Auth(_) | Self::Http { status: 401 } => 3,
             Self::Conflict | Self::DocumentConflict => 4,
             Self::OutcomeUnknown { .. } => 5,
-            Self::SplitStopped { cause, .. } => cause.exit_code(),
+            Self::SplitStopped { cause, .. } | Self::StagedCreate { cause, .. } => {
+                cause.exit_code()
+            }
             Self::Refused { .. } => 6,
             _ => 1,
         }
@@ -169,6 +180,12 @@ impl Error {
             value["error"]["message"] = json!(self.to_string());
             value["error"]["applied_versions"] = json!(applied_versions);
             value["error"]["pending_paths"] = json!(pending_paths);
+            return value;
+        }
+        if let Self::StagedCreate { cause, artifact_id } = self {
+            let mut value = cause.as_json();
+            value["error"]["message"] = json!(self.to_string());
+            value["error"]["reserved_artifact_id"] = json!(artifact_id);
             return value;
         }
         let mut value =

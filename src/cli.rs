@@ -274,9 +274,18 @@ pub enum FileAction {
         /// Delete a file.
         #[arg(long, value_name = "REMOTE_PATH")]
         delete: Vec<String>,
-        /// Send a change of more than 256 files or 16 MiB as several writes in order.
+        /// Send a change of more than 256 files as several writes in order.
         #[arg(long)]
         split: bool,
+        /// Copy files from this other artifact (ID or URL); name them with --copy.
+        #[arg(long, value_name = "SOURCE")]
+        copy_from: Option<String>,
+        /// A version of the source to copy from (default: its live version, fixed when planned).
+        #[arg(long, value_name = "VERSION")]
+        source_version: Option<String>,
+        /// A file to copy: SOURCE_PATH or SOURCE_PATH=DEST_PATH.
+        #[arg(long, value_name = "SOURCE_PATH[=DEST_PATH]")]
+        copy: Vec<String>,
         /// Check the change against the base version but send nothing.
         #[arg(long)]
         dry_run: bool,
