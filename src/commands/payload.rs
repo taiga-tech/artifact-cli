@@ -91,9 +91,9 @@ pub(super) fn plan(
     let encoded = serde_json::to_vec(&body)
         .map_err(|_| Error::Validation("Cannot encode upload".into()))?
         .len();
-    if encoded > MAX_BYTES {
+    if encoded + HEADROOM > MAX_BYTES {
         return Err(Error::Validation(
-            "index.html is too large to send with the request (16 MiB); the page itself cannot be staged.".into(),
+            "index.html is too large to send with the request (about 15.75 MiB); the page itself cannot be staged.".into(),
         ));
     }
     Ok(Plan { body, staged })

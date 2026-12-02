@@ -5,6 +5,7 @@
 //! Staging publishes nothing and is idempotent: staging the same content again
 //! is harmless, so a failure here is simply rerun. Every answer is checked
 //! against what was sent before a deploy may rely on it.
+use super::limits::encode_request_within;
 use super::snapshot::valid_mime;
 use super::{artifact_id, ApiClient};
 use crate::error::{Error, Result};
@@ -64,6 +65,16 @@ fn malformed(what: &str) -> Error {
 }
 
 impl ApiClient {
+    /// A JSON POST whose body may be up to `limit` bytes instead of the usual 16 MiB.
+    async fn post_within(&self, path: &str, body: &Value, limit: usize) -> Result<Value> {
+        let bytes = encode_request_within(body, limit)?;
+        let answer = self
+            .send(Method::POST, path, Some(bytes), HeaderMap::new())
+            .await?;
+        serde_json::from_slice(&answer)
+            .map_err(|_| Error::Protocol("API returned invalid JSON".into()))
+    }
+
     /// Ask which of `shas` the service still lacks. Without a slug the service
     /// reserves one for a new artifact; it exists only once a deploy uses it.
     pub async fn prepare(&self, slug: Option<&str>, shas: &[String]) -> Result<Prepared> {

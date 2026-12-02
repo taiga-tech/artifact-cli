@@ -41,10 +41,10 @@ async fn mount_source(server: &MockServer) {
             "ver":"s9","live":"s9","title":"Source","favicon":"*","assetToken":"asset-token",
             "files":[
                 {"path":"data/chart.png","contentType":"image/png","size":5,"sha256":CHART},
-                {"path":"index.html","contentType":"text/html","size":2},
-                {"path":"page.html","contentType":"text/html","size":2},
+                {"path":"index.html","contentType":"text/html","size":2,"sha256":CHART},
+                {"path":"page.html","contentType":"text/html","size":2,"sha256":CHART},
                 {"path":"unchecked.png","contentType":"image/png"},
-                {"path":"typed.js","contentType":"text/javascript","size":2,"src":{"slug":"t","ver":"t1"}}
+                {"path":"typed.js","contentType":"text/javascript","size":2,"sha256":CHART,"src":{"slug":"t","ver":"t1"}}
             ]
         })))
         .mount(server)
@@ -124,13 +124,25 @@ async fn files_that_must_not_be_copied_are_refused_before_anything_is_sent() {
     mount_source(&server).await;
     mount_copy_answer(&server, CHART).await;
     mount_deploy(&server, "v2").await;
-    for (from, why) in [
-        ("index.html=other.html", "entry document"),
-        ("page.html", "html page"),
-        ("typed.js", "type file"),
-        ("unchecked.png", "no hash to check against"),
-        ("absent.png", "missing"),
-        ("data/chart.png=index.html", "page destination"),
+    for (from, why, reason) in [
+        ("index.html=other.html", "entry document", "entry document"),
+        ("page.html", "html page", "pages and XML"),
+        (
+            "typed.js",
+            "type file",
+            "belongs to the source artifact's type",
+        ),
+        (
+            "unchecked.png",
+            "no hash to check against",
+            "no hash or size",
+        ),
+        ("absent.png", "missing", "has no file named"),
+        (
+            "data/chart.png=index.html",
+            "page destination",
+            "cannot be a copy destination",
+        ),
     ] {
         let error = file_cmd::run(
             &context(&server),
@@ -139,6 +151,7 @@ async fn files_that_must_not_be_copied_are_refused_before_anything_is_sent() {
         .await
         .unwrap_err();
         assert!(matches!(error, Error::Validation(_)), "{why}: {error:?}");
+        assert!(error.to_string().contains(reason), "{why}: {error}");
     }
     assert!(all_posts(&server).await.is_empty());
 }
