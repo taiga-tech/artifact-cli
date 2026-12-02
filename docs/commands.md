@@ -263,14 +263,14 @@ artifact file patch "$ARTIFACT_ID" --base-version 'file listで確認したバ�
 
 ## 大きな送信とコピー
 
-`create`・`push`（`--resend-attempt` を含む）・`rollback`・`file patch` は、エンコード後の本文が16 MiBを超えると、自動で次の経路に切り替えます。
+`create`・`push`（`--resend-attempt` を含む）・`rollback`・`file replace`・`file patch` は、エンコード後の本文が約15.75 MiB（16 MiBから、後から加わる項目の分の256 KiBを引いた値）を超えると、自動で次の経路に切り替えます。
 
 1. `index.html` 以外のファイルの内容を先に預けます（`prepare` で足りないものを確かめ、`upload` で預けます）。
 2. deployでは、預けたファイルを `sha256` で参照します。`index.html` は常に本文に載せます。
 
 - 経路は、エンコード後のサイズだけで決めます。`create --dry-run`・`push --dry-run`・`rollback --dry-run`・`file patch --dry-run` は、`route`（`direct` か `staged`）と、`staged` では `staged_files`・`staged_bytes` を表示します。`create --dry-run` と `push --dry-run` は通信もローカル書き込みもしません。
 - 預けるだけでは何も公開されません。同じ内容は何度預けても害がないため、預ける段階で失敗したら、同じコマンドをそのまま再実行できます（`outcome_unknown` にはなりません）。
-- 1ファイルは18 MiB（元のバイト数）まで、`index.html` は本文に載るため16 MiB未満です。`file get` と `file replace` も18 MiBまで扱います。JSONにすると大きくなる内容（引用符ばかりのテキストなど）は、1回のuploadに収まらなければ、`--dry-run` を含む計画の段階で拒否します。1回のuploadは15 MiB程度にまとめて送ります。
+- 1ファイルは18 MiB（元のバイト数）まで、`index.html` は本文に載るため約15.75 MiB未満です。`file get` と `file replace` も18 MiBまで扱います。JSONにすると大きくなる内容（引用符ばかりのテキストなど）は、1回のuploadに収まらなければ、`--dry-run` を含む計画の段階で拒否します。1回のuploadは15 MiB程度にまとめて送ります。
 - サービスの応答が、送った内容（パス・ハッシュ・サイズ）と違う場合、CLIはdeployしません。
 - `create` が経路を使うと、サービスが新しいArtifact IDを先に予約します。deployの前に失敗した場合、エラーの `reserved_artifact_id` にそのIDが出ます。まだArtifactは作られていません。結果が不明（`outcome_unknown`）のときは、`info` と `history` でそのIDが存在するか確かめます。存在すれば、そのArtifactを使います。保存中でまだ見えないだけの場合があるため、見つからなくてもすぐにやり直さず、少し待って再確認してから `create` をやり直します。ローカルの設定は、deployが成功するまで保存しません。
 - `push --resend-attempt` も同じ経路を通ります。内容を預け直してから、同じ `attempt_id` でdeployを再送します。

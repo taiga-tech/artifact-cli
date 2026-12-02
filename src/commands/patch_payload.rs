@@ -114,7 +114,7 @@ pub(super) fn change(puts: &[FileBytes], deletes: &[String], other: &[String]) -
     let remaining = entries.iter().map(entry_size).sum::<Result<usize>>()?;
     if remaining + ENVELOPE > MAX_BYTES {
         return Err(Error::Validation(
-            "index.html is too large to send with the request (16 MiB); the page itself cannot be staged.".into(),
+            "index.html is too large to send with the request (about 15.75 MiB); the page itself cannot be staged.".into(),
         ));
     }
     Ok(Change { entries, staged })
