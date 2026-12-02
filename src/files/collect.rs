@@ -148,7 +148,7 @@ fn slash_path(path: &Path) -> Result<String> {
         .map(|parts| parts.join("/"))
 }
 
-fn reject_link(metadata: &Metadata) -> Result<()> {
+pub(super) fn reject_link(metadata: &Metadata) -> Result<()> {
     let is_link = metadata.file_type().is_symlink();
     #[cfg(windows)]
     let is_link = {
@@ -164,7 +164,7 @@ fn reject_link(metadata: &Metadata) -> Result<()> {
 }
 
 #[cfg(unix)]
-fn open_file(path: &Path) -> Result<File> {
+pub(super) fn open_file(path: &Path) -> Result<File> {
     use rustix::fs::{open, Mode, OFlags};
     let fd = open(
         path,
@@ -176,7 +176,7 @@ fn open_file(path: &Path) -> Result<File> {
 }
 
 #[cfg(not(unix))]
-fn open_file(path: &Path) -> Result<File> {
+pub(super) fn open_file(path: &Path) -> Result<File> {
     reject_link(&fs::symlink_metadata(path)?)?;
     let file = File::open(path)?;
     reject_link(&fs::symlink_metadata(path)?)?;
@@ -236,7 +236,7 @@ fn open_beneath(_anchor: &Anchor, root: &Path, relative: &str) -> Result<File> {
     open_file(&path)
 }
 
-fn read_limited(file: File, limit: usize) -> Result<Vec<u8>> {
+pub(super) fn read_limited(file: File, limit: usize) -> Result<Vec<u8>> {
     let metadata = file.metadata()?;
     if !metadata.is_file() {
         return Err(Error::Validation("Assets must be regular files.".into()));

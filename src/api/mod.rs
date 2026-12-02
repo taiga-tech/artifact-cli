@@ -7,6 +7,7 @@ mod contract;
 mod control;
 mod db;
 mod deploy;
+mod files_read;
 mod limits;
 mod models;
 mod response;
@@ -46,6 +47,7 @@ pub use comments::validate_ref;
 pub use contract::{validate_capability_name, validate_contract_version};
 pub use db::{document_view, validate_collection, validate_doc_id, write_view};
 pub use deploy::Attempt;
+pub use files_read::FileInfo;
 pub use models::{ArtifactMetadata, Deployment, RemoteAsset, Snapshot};
 pub use sharing_change::{Access, MemberChange};
 
