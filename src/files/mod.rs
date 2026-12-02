@@ -24,8 +24,9 @@ pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 /// artifact's local copy includes type files that are never uploaded, so
 /// pulls and collection are bounded here and uploads by the limits above.
 /// The most one staged file may hold, in original bytes (the service accepted
-/// 21 MiB; the CLI stays at 20 MiB).
-pub const MAX_STAGED_FILE_BYTES: usize = 20 * 1024 * 1024;
+/// 21 MiB). At 18 MiB a binary file is 24 MiB once Base64-encoded, which one
+/// upload request carries with room to spare.
+pub const MAX_STAGED_FILE_BYTES: usize = 18 * 1024 * 1024;
 pub const MAX_LOCAL_FILES: usize = 4080;
 pub const MAX_LOCAL_BYTES: usize = 256 * 1024 * 1024;
 
