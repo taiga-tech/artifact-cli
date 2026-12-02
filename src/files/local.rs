@@ -18,3 +18,9 @@ pub fn read_local_file(local: &Path, remote_path: &str) -> Result<FileBytes> {
         bytes,
     })
 }
+
+/// Read a regular, non-link file through one opened handle, so the size and
+/// type checked are those of the bytes read, even if the path changes meanwhile.
+pub fn read_regular_file(path: &Path, limit: usize) -> Result<Vec<u8>> {
+    read_limited(open_file(path)?, limit)
+}

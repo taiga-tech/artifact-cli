@@ -183,7 +183,8 @@ async fn push_sends_complete_replacement_and_saves_returned_version_and_hashes()
             ResponseTemplate::new(200)
                 .set_body_json(json!({"ver":"v1","live":"v1","title":"Example","favicon":"*"})),
         )
-        .expect(1)
+        // The details omit the file list, so push reads them once more for type files.
+        .expect(1..=2)
         .mount(&server)
         .await;
     Mock::given(method("POST")).and(path("/api/frame/deploy/direct"))
@@ -203,9 +204,15 @@ async fn push_sends_complete_replacement_and_saves_returned_version_and_hashes()
         .unwrap();
     assert_eq!(state.base_version, "v2");
     assert_eq!(state.sha256, collect(directory.path()).unwrap().sha256);
+    let permission_requests = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|request| request.url.path().contains("/perm/"))
+        .count();
     assert_eq!(
-        server.received_requests().await.unwrap().len(),
-        2,
+        permission_requests, 0,
         "push must preserve existing sharing without permissions requests"
     );
 }

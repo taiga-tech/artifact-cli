@@ -7,7 +7,7 @@ mod paths;
 mod snapshot;
 
 pub use collect::collect;
-pub use local::read_local_file;
+pub use local::{read_local_file, read_regular_file};
 pub use paths::{validate_path, validate_set};
 pub use snapshot::{write_snapshot, write_snapshot_with};
 

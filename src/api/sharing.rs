@@ -88,6 +88,12 @@ impl ApiClient {
             unchanged["changed"] = json!(false);
             return Ok(unchanged);
         };
+        // A frozen sharing mode also blocks member changes, which can switch the mode.
+        if current.get("readModeFrozen").and_then(Value::as_bool) == Some(true) {
+            return Err(Error::Protocol(
+                "Organization settings prevent changing artifact sharing".into(),
+            ));
+        }
         let mut headers = HeaderMap::new();
         headers.insert(IF_MATCH, revision(&current)?);
         self.request(Method::PATCH, &path, Some(&body), headers)

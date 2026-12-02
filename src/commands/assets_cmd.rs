@@ -129,16 +129,34 @@ async fn upload(
         let size = check_file(path, &kind)?;
         checked.push((path, kind, size));
     }
-    let client = context.client()?;
-    let mut uploaded = Vec::new();
+    // Read every file through one handle before anything is sent: a file that
+    // cannot be read or changed since the check must not strand earlier uploads.
+    let mut loaded = Vec::new();
+    let mut total: u64 = 0;
     for (path, kind, size) in checked {
-        let bytes = fs::read(path)?;
+        let limit = if kind == "image/svg+xml" {
+            MAX_SVG_BYTES
+        } else {
+            MAX_ASSET_BYTES as u64
+        };
+        let bytes = crate::files::read_regular_file(path, limit as usize)?;
         if bytes.len() as u64 != size {
             return Err(Error::Validation(format!(
-                "{}: changed while uploading",
+                "{}: changed after it was checked",
                 path.display()
             )));
         }
+        total += size;
+        if total > crate::files::MAX_LOCAL_BYTES as u64 {
+            return Err(Error::Validation(
+                "The files to upload exceed 256 MiB in total.".into(),
+            ));
+        }
+        loaded.push((path, kind, bytes));
+    }
+    let client = context.client()?;
+    let mut uploaded = Vec::new();
+    for (path, kind, bytes) in loaded {
         match client.upload_asset(&id, bytes, &kind).await {
             Ok(mut asset) => {
                 asset["file"] = json!(path);

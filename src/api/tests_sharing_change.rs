@@ -177,3 +177,25 @@ async fn set_members_reports_conflicts_unconfirmed_and_unknown_outcomes() {
         assert_eq!(error.code(), expected, "HTTP {status}");
     }
 }
+
+#[tokio::test]
+async fn set_members_is_refused_while_sharing_is_frozen() {
+    let server = MockServer::start().await;
+    let mut frozen = settings("owner", &[]);
+    frozen["readModeFrozen"] = json!(true);
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/perm/{ID}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(frozen))
+        .mount(&server)
+        .await;
+    let error = ApiClient::mock(&server.uri())
+        .set_members(ID, &change(&[ALICE], &[], Access::Comment))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::Protocol(_)), "{error:?}");
+    assert_eq!(
+        server.received_requests().await.unwrap().len(),
+        1,
+        "no PATCH"
+    );
+}

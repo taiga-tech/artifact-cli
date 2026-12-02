@@ -263,3 +263,47 @@ async fn untouched_type_files_are_excluded_after_the_type_moves_on() {
         vec!["project/README.md"]
     );
 }
+
+/// Details that omit `files`: the type markers appear only in `_files.json`.
+#[tokio::test]
+async fn push_excludes_type_files_found_only_in_the_version_file_list() {
+    let server = MockServer::start().await;
+    let directory = typed_source();
+    fs::write(directory.path().join("project/README.md"), "# Edited\n").unwrap();
+    let mut bare = detail();
+    bare.as_object_mut().unwrap().remove("files");
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/{ID}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(bare))
+        .mount(&server)
+        .await;
+    let listed: serde_json::Map<String, Value> = detail()["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|file| {
+            let mut entry = file.clone();
+            let path = entry.as_object_mut().unwrap().remove("path").unwrap();
+            (path.as_str().unwrap().to_owned(), entry)
+        })
+        .collect();
+    Mock::given(method("GET"))
+        .and(path("/_f/v1/_files.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"ver":"v1","files":listed})))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/frame/deploy/direct"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"slug":ID,"version":"v2"})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let result = publish::push(&context(&server), push_options(&directory, false))
+        .await
+        .unwrap();
+    assert_eq!(result["type_files_excluded"], 2);
+    assert_eq!(
+        posted_manifest_paths(&server).await,
+        vec!["project/README.md"]
+    );
+}

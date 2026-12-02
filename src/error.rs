@@ -86,11 +86,11 @@ impl Retry {
         match self {
             Self::None => "Do not rerun the same command. Check artifact info, share, list or history to see whether the write was applied.",
             Self::PushResend => "Do not rerun the same command. Check artifact history, or run push again with --resend-attempt <attempt_id> to resend this attempt safely.",
-            Self::CheckDocument => "Do not rerun the same command. Read the document with db get to see whether the write was applied, then retry with its version.",
+            Self::CheckDocument => "Do not rerun the same command. Read the document with db get to see whether the write was applied; retry only if it was not, and use the version you read. An edit that was applied must not be repeated.",
             Self::CheckFiles => "Do not rerun the same command and do not use push --resend-attempt. Run history and file list to see whether the change was applied, and make the change again from the version you find there only if the change is not already applied; a replacement whose new text still contains the old text must not be applied twice.",
             Self::CheckInfo => "Do not rerun create. Run info on the reserved artifact ID (see reserved_artifact_id) and history to see whether it was created; if it was, use that artifact instead of creating another.",
             Self::CheckAssets => "Do not rerun the same command. Run assets list and compare sha256 values to see whether the change was applied.",
-            Self::CommentId => "Do not rerun the same command without --id. Run comments list --thread <thread> to see whether a Claude reply is there. If not, rerun comments reply with --id <attempt_id>; the same --id is not posted twice (the service answers replayed or summon_already_answered).",
+            Self::CommentId => "Do not rerun the same command without --id. Run comments list --thread <thread> to see whether a Claude reply is there. If not, rerun comments reply with --id <attempt_id>; the service is expected to answer a repeated --id with replayed or summon_already_answered instead of posting twice (not confirmed against the live service).",
         }
     }
 }

@@ -62,7 +62,7 @@ pub enum CommentAction {
         #[arg(long, value_name = "UUID")]
         id: Option<String>,
     },
-    /// Resolve threads a person sent to Claude.
+    /// Resolve threads (the service decides which; this CLI only checks the IDs).
     Resolve {
         target: String,
         #[arg(required = true, value_name = "THREAD_ID")]
@@ -233,14 +233,16 @@ pub enum DbAction {
         #[arg(long)]
         new: String,
         #[arg(long)]
+        /// Ask the service to replace every occurrence (its handling of several matches is unconfirmed).
         replace_all: bool,
         #[command(flatten)]
         condition: RequiredCondition,
     },
-    /// Apply 1-50 writes from a JSON file (or - for stdin) in one request.
+    /// Apply 1-50 writes in one request, from @FILE (a JSON file) or - for stdin.
     Batch {
         #[command(flatten)]
         scope: DbScope,
+        #[arg(value_name = "@FILE|-")]
         file: String,
         /// Allow update and delete entries without if_version.
         #[arg(long)]
