@@ -43,6 +43,8 @@ mod tests_resend;
 #[cfg(test)]
 mod tests_staged;
 #[cfg(test)]
+mod tests_staged_create;
+#[cfg(test)]
 mod tests_typed;
 #[cfg(test)]
 mod tests_typed_pull;

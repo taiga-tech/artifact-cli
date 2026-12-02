@@ -270,9 +270,9 @@ artifact file patch "$ARTIFACT_ID" --base-version 'file listで確認したバ�
 
 - 経路は、エンコード後のサイズだけで決めます。`create --dry-run`・`push --dry-run`・`rollback --dry-run`・`file patch --dry-run` は、`route`（`direct` か `staged`）と、`staged` では `staged_files`・`staged_bytes` を表示します。`create --dry-run` と `push --dry-run` は通信もローカル書き込みもしません。
 - 預けるだけでは何も公開されません。同じ内容は何度預けても害がないため、預ける段階で失敗したら、同じコマンドをそのまま再実行できます（`outcome_unknown` にはなりません）。
-- 1ファイルは18 MiB（元のバイト数）まで、`index.html` は本文に載るため16 MiB未満です。1回のuploadは15 MiB程度にまとめて送ります。
+- 1ファイルは18 MiB（元のバイト数）まで、`index.html` は本文に載るため16 MiB未満です。`file get` と `file replace` も18 MiBまで扱います。JSONにすると大きくなる内容（引用符ばかりのテキストなど）は、1回のuploadに収まらなければ、`--dry-run` を含む計画の段階で拒否します。1回のuploadは15 MiB程度にまとめて送ります。
 - サービスの応答が、送った内容（パス・ハッシュ・サイズ）と違う場合、CLIはdeployしません。
-- `create` が経路を使うと、サービスが新しいArtifact IDを先に予約します。deployの前に失敗した場合、エラーの `reserved_artifact_id` にそのIDが出ます。まだArtifactは作られていません。結果が不明（`outcome_unknown`）のときは、`info` でそのIDが存在するか確かめます。存在すれば、そのArtifactを使います。存在しなければ、`create` をやり直せます。ローカルの設定は、deployが成功するまで保存しません。
+- `create` が経路を使うと、サービスが新しいArtifact IDを先に予約します。deployの前に失敗した場合、エラーの `reserved_artifact_id` にそのIDが出ます。まだArtifactは作られていません。結果が不明（`outcome_unknown`）のときは、`info` と `history` でそのIDが存在するか確かめます。存在すれば、そのArtifactを使います。保存中でまだ見えないだけの場合があるため、見つからなくてもすぐにやり直さず、少し待って再確認してから `create` をやり直します。ローカルの設定は、deployが成功するまで保存しません。
 - `push --resend-attempt` も同じ経路を通ります。内容を預け直してから、同じ `attempt_id` でdeployを再送します。
 
 ### 他のArtifactからのコピー
@@ -284,9 +284,9 @@ artifact file patch "$TARGET_ID" --base-version 'file listで確認したバー�
 
 - `--copy-from`: コピー元のArtifact（IDまたはURL）。`--copy SOURCE_PATH[=DEST_PATH]` を1つ以上と組み合わせます。`DEST_PATH` を省略すると、同じパスに入ります。
 - `--source-version`: コピー元の版。省略すると、計画した時点の現在の版を使います。どちらの場合も、版を固定して `copy.source_version` に表示します。
-- コピーできないもの：コピー元の `index.html`、型が管理するファイル、HTMLとXML（コピーした内容はローカルの検証を通らないため。読み取って `--put` で送ります）。コピー先が `index.html` や型が管理するパスの場合も拒否します。
-- サービスの応答は、コピー元の一覧の `sha256`・サイズ・種類と照合し、一致しなければdeployしません。
-- `--dry-run` はコピー元を読み取るだけで、何もコピーしません。組織をまたぐコピーはCLIから要求しません。
+- コピーできないもの：コピー元の `index.html`、型が管理するファイル、一覧に `sha256` かサイズがないファイル（コピーを照合できないため）、HTMLとXML（コピーした内容はローカルの検証を通らないため。読み取って `--put` で送ります）。コピー先が `index.html` や型が管理するパスの場合も拒否します。
+- サービスの応答は、コピー元の一覧の `sha256`・サイズ・種類と照合し、一致しなければdeployしません。コピー元とコピー先の組織を比べることはせず、組織をまたぐことを許可する項目も送りません。サービスがどう答えるかは確認していません。
+- `--dry-run` はコピー元を読み取るだけで、何もコピーしません。結果の `route` は本文の経路です。コピーは `route` にかかわらずuploadを使うため、`copied_files` と `copy` で確認します。
 
 ## 更新
 

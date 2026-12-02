@@ -14,26 +14,26 @@ use wiremock::{
     Mock, MockServer, ResponseTemplate,
 };
 
-const ID: &str = "11111111-1111-4111-8111-111111111111";
+pub(super) const ID: &str = "11111111-1111-4111-8111-111111111111";
 const PAGE: &str = "<!doctype html><title>Big</title>";
 
-fn context(server: &MockServer) -> Context {
+pub(super) fn context(server: &MockServer) -> Context {
     Context {
         config_dir: None,
         test_base: Some(server.uri()),
     }
 }
 
-fn sha(bytes: &[u8]) -> String {
+pub(super) fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
 /// 17 MiB of text: more than one direct request can carry.
-fn big() -> String {
+pub(super) fn big() -> String {
     "x".repeat(17 * 1024 * 1024)
 }
 
-fn source() -> TempDir {
+pub(super) fn source() -> TempDir {
     let directory = tempfile::tempdir().unwrap();
     fs::write(directory.path().join("index.html"), PAGE).unwrap();
     fs::write(directory.path().join("big.txt"), big()).unwrap();
@@ -75,7 +75,7 @@ async fn mount_detail(server: &MockServer) {
         .await;
 }
 
-async fn mount_prepare(server: &MockServer, missing: &[String]) {
+pub(super) async fn mount_prepare(server: &MockServer, missing: &[String]) {
     Mock::given(method("POST"))
         .and(path("/api/frame/deploy/prepare"))
         .respond_with(
@@ -85,7 +85,7 @@ async fn mount_prepare(server: &MockServer, missing: &[String]) {
         .await;
 }
 
-async fn mount_upload_echo(server: &MockServer, hash: &str, size: usize) {
+pub(super) async fn mount_upload_echo(server: &MockServer, hash: &str, size: usize) {
     Mock::given(method("POST"))
         .and(path("/api/frame/upload"))
         .respond_with(
@@ -96,7 +96,7 @@ async fn mount_upload_echo(server: &MockServer, hash: &str, size: usize) {
         .await;
 }
 
-async fn mount_deploy(server: &MockServer) {
+pub(super) async fn mount_deploy(server: &MockServer) {
     Mock::given(method("POST"))
         .and(path("/api/frame/deploy/direct"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"slug":ID,"version":"v2"})))
@@ -105,7 +105,7 @@ async fn mount_deploy(server: &MockServer) {
 }
 
 /// The bodies of the POSTs sent, in order, by path.
-async fn posts(server: &MockServer) -> Vec<(String, Value)> {
+pub(super) async fn posts(server: &MockServer) -> Vec<(String, Value)> {
     server
         .received_requests()
         .await
@@ -239,75 +239,14 @@ async fn a_prepare_that_asks_for_unknown_content_is_refused() {
         .all(|(path, _)| path != "/api/frame/deploy/direct"));
 }
 
-fn create_mocks_perm(server: &MockServer) -> impl std::future::Future<Output = ()> + '_ {
-    Mock::given(method("GET"))
-        .and(path(format!("/api/frame/perm/{ID}")))
-        .respond_with(
-            ResponseTemplate::new(200)
-                .set_body_json(json!({"read":{"mode":"owner","users":[]},"version":"p1"})),
-        )
-        .mount(server)
-}
-
-#[tokio::test]
-async fn create_reserves_an_id_then_deploys_to_it_without_a_base_version() {
-    let server = MockServer::start().await;
-    let hash = sha(big().as_bytes());
-    mount_prepare(&server, std::slice::from_ref(&hash)).await;
-    mount_upload_echo(&server, &hash, big().len()).await;
-    mount_deploy(&server).await;
-    create_mocks_perm(&server).await;
-    let directory = source();
-    let result = publish::create(&context(&server), directory.path(), None, None, false, None)
-        .await
-        .unwrap();
-    assert_eq!(result["route"], "staged");
-    assert_eq!(result["artifact_id"], ID);
-    let sent = posts(&server).await;
-    assert!(
-        sent[0].1.get("slug").is_none(),
-        "the first prepare asks for an ID"
-    );
-    assert_eq!(sent[2].1["slug"], ID);
-    assert!(sent[2].1.get("baseVersion").is_none());
-    assert_eq!(sent[2].1["manifest"]["big.txt"]["sha256"], hash);
-    assert!(Project::required(directory.path()).is_ok());
-}
-
-#[tokio::test]
-async fn a_failed_upload_reports_the_reserved_id_and_never_deploys() {
-    let server = MockServer::start().await;
-    mount_prepare(&server, &[sha(big().as_bytes())]).await;
-    Mock::given(method("POST"))
-        .and(path("/api/frame/upload"))
-        .respond_with(ResponseTemplate::new(500))
-        .mount(&server)
-        .await;
-    mount_deploy(&server).await;
-    let directory = source();
-    let error = publish::create(&context(&server), directory.path(), None, None, false, None)
-        .await
-        .unwrap_err();
-    let json = error.as_json();
-    assert_eq!(json["error"]["reserved_artifact_id"], ID);
-    assert!(error.to_string().contains("info"), "{error}");
-    assert!(posts(&server)
-        .await
-        .iter()
-        .all(|(path, _)| path != "/api/frame/deploy/direct"));
-    assert!(
-        Project::required(directory.path()).is_err(),
-        "nothing is saved locally before the artifact exists"
-    );
-}
-
 #[tokio::test]
 async fn a_resent_push_stages_again_before_resending_the_same_attempt() {
     let server = MockServer::start().await;
     let hash = sha(big().as_bytes());
     let attempt = "22222222-2222-4222-8222-222222222222";
     mount_detail(&server).await;
-    mount_prepare(&server, &[]).await;
+    mount_prepare(&server, std::slice::from_ref(&hash)).await;
+    mount_upload_echo(&server, &hash, big().len()).await;
     Mock::given(method("POST"))
         .and(path("/api/frame/deploy/direct"))
         .and(wiremock::matchers::query_param("attempt_id", attempt))
@@ -319,9 +258,34 @@ async fn a_resent_push_stages_again_before_resending_the_same_attempt() {
     let directory = initialized();
     let mut options = push_options(&directory, false);
     options.resend_attempt = Some(attempt.into());
-    let _ = publish::push(&context(&server), options).await;
+    publish::push(&context(&server), options).await.unwrap();
     let sent = posts(&server).await;
-    assert_eq!(sent[0].0, "/api/frame/deploy/prepare");
+    let order: Vec<_> = sent.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(
+        order,
+        [
+            "/api/frame/deploy/prepare",
+            "/api/frame/upload",
+            "/api/frame/deploy/direct"
+        ]
+    );
     assert_eq!(sent[0].1["shas"], json!([hash]));
-    assert_eq!(sent.last().unwrap().0, "/api/frame/deploy/direct");
+}
+
+#[tokio::test]
+async fn content_that_cannot_fit_an_upload_request_is_refused_before_any_request() {
+    // 14 MiB of quotes is within 18 MiB raw but encodes to 28 MiB of JSON.
+    let directory = tempfile::tempdir().unwrap();
+    fs::write(directory.path().join("index.html"), PAGE).unwrap();
+    fs::write(
+        directory.path().join("q.txt"),
+        "\"".repeat(14 * 1024 * 1024),
+    )
+    .unwrap();
+    let server = MockServer::start().await;
+    let error = publish::create(&context(&server), directory.path(), None, None, true, None)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::Validation(_)), "{error:?}");
+    assert!(server.received_requests().await.unwrap().is_empty());
 }

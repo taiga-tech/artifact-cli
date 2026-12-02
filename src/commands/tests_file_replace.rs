@@ -104,16 +104,16 @@ async fn a_conflict_stops_the_edit_and_points_to_a_fresh_pull() {
 }
 
 #[tokio::test]
-async fn a_replace_all_that_would_exceed_16_mib_is_refused_before_building_it() {
+async fn a_replace_all_that_would_exceed_18_mib_is_refused_before_building_it() {
     let server = serve("v1").await;
     mount_deploy(&server, "v2").await;
-    let huge = "x".repeat(crate::files::MAX_BYTES);
+    let huge = "x".repeat(crate::files::MAX_STAGED_FILE_BYTES);
     let error = file_cmd::run(
         &context(&server),
         replace("notes.txt", "two", &huge, true, false),
     )
     .await
     .unwrap_err();
-    assert!(error.to_string().contains("16 MiB"), "{error}");
+    assert!(error.to_string().contains("18 MiB"), "{error}");
     assert!(posts(&server).await.is_empty());
 }

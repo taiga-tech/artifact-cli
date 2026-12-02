@@ -16,7 +16,7 @@ use super::payload::validate_label;
 pub(super) type Entry = (String, Value);
 
 /// Room for the fields around the manifest (mode, slug, baseVersion, label).
-const ENVELOPE: usize = 1024;
+const ENVELOPE: usize = 256 * 1024;
 
 /// The entries of a change and the content to stage before sending them.
 pub(super) struct Change {
@@ -110,6 +110,7 @@ pub(super) fn change(puts: &[FileBytes], deletes: &[String], other: &[String]) -
             size: size as u64,
         });
     }
+    crate::api::validate_stage_files(&staged)?;
     let remaining = entries.iter().map(entry_size).sum::<Result<usize>>()?;
     if remaining + ENVELOPE > MAX_BYTES {
         return Err(Error::Validation(
