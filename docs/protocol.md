@@ -56,7 +56,7 @@ CLIはファイル名をキーにしたmanifestを送信します。次のJSON�
 
 型付きArtifactの詳細情報では、型が管理するファイルの各項目に `src`（型のArtifact IDとバージョン）が付きます。サービスはこれらのパスへの書き込みを `422`（`this file belongs to the artifact's type and can't be changed here`）で拒否し、`replace` で自身のファイルだけを送った場合は型のファイルを保持しました。manifestの項目で `src` などによる参照は受け付けられませんでした。
 
-CLIはテキストをUTF-8として送信し、画像などのバイナリをBase64として送信します。CLIは1回の送信について、最大256ファイル、JSON全体16 MiBの制限を適用します。この制限は型のファイルを除いた送信内容にかかります。取得したコピーとローカルの収集には、型の説明にあるArtifact上限（4,080ファイル、256 MiB）に合わせた別の上限を適用します。
+CLIはテキストをUTF-8として送信し、画像などのバイナリをBase64として送信します。CLIは1回の直接送信について、最大256ファイル、JSON全体16 MiBの制限を適用します。これを超える送信は、次の「ファイルを先に預ける経路」に切り替えます。この制限は型のファイルを除いた送信内容にかかります。取得したコピーとローカルの収集には、型の説明にあるArtifact上限（4,080ファイル、256 MiB）に合わせた別の上限を適用します。
 
 サーバーへ送信した後に接続が切れた場合、クライアント側のエラーだけでは更新の成否を判断できません。CLIはその場合に自動で再送しません。
 
@@ -227,3 +227,16 @@ macOSのカスタムディレクトリ用Keychain項目名は、このCLIでは�
 - `POST /api/frame/types/{型UUID}/create?idempotency_key=UUID` に `{"target_type_version": null, "title": "..."}` を送ると、型のファイルだけを持つArtifactが作成されます。応答は新しいArtifactの `slug`、`version`、`type`、`read` などを含みます。確認時、作成直後の `read` は `owner` でした。
 - 同じ `idempotency_key` で再送すると、サービスは新しいArtifactを作らず、最初に作成したArtifactを `replayed: true` 付きで返しました。CLIは作成のたびにUUID v4の新しいキーを生成し、自動再送は行いません。
 - `/api/frame/deploy/direct` は `type` などの型指定を受け付けません（`unknown field`）。
+
+## ファイルを先に預ける経路（prepare・upload）
+
+大きな送信は、内容を先に預けてから、deployで `sha256` を使って参照します。2026-12-02に検証用Artifactで次のことを確かめました。
+
+- `POST /api/frame/deploy/prepare`：`{slug, shas:[…]}` を送ると、`slug`、まだ預かっていない `missing`、`live` などが返ります。`slug` を省略して `{}` を送ると、サービスがIDを1つ予約して返します。予約したIDにバージョンはなく、`baseVersion` なしのdeployで、そのIDのArtifactが作成されました。
+- `POST /api/frame/upload`：`{slug, files:[{path, content, contentType}]}` を送ると、`{files:[{path, sha256, size}]}` が要求と同じ順で返ります。`sha256` は元のバイト列のもので、バイナリはBase64の本文を送っても、元のバイト列のハッシュとサイズが返りました。SVGは書き換えられませんでした。
+- deployの `manifest` の項目に `{sha256, contentType}` を使えます（`replace`・`patch` の両方）。預けた内容は、deploy時に参照した項目だけが反映されます。
+- 大きさ：直接のdeployは25 MiBの本文を受け付け、40 MiBは `413 request_too_large` でした。uploadは27 MiBの本文を受け付け、32 MiB以上は `413` でした。21 MiBのファイルも反映できました。CLIの上限はいずれもサービスより小さくしてあります（直接送信16 MiB、1回のupload 26 MiB、1ファイル18 MiB）。
+- コピー：uploadに `{path, from:{slug, path, ver?}}` を送ると、同じArtifactの別の版から内容を預けられ、`{path, sha256, size, contentType}` が返ります。存在しないパスは `422`、エントリ文書（`index.html`）は `400` でした。SVGとPNGは取得元とバイト単位で一致しました。
+- 確認していないこと：型が管理するファイルや、HTML・XMLのコピー（CLIは取得元で拒否します）、組織をまたぐコピー（CLIは要求しません）、予約だけして使わなかったIDの扱い。
+
+CLIは、直接送信の本文が16 MiB以下ならそのまま送り、超えたときだけこの経路を使います。この判断はエンコード後のサイズだけで決まり、通信しません。経路を使うとき、`index.html` は常に本文に載せ、それ以外のファイルを預けます。prepareとuploadは何も公開せず、同じ内容を何度預けても害がないため、失敗したら同じコマンドを再実行できます。CLIは、uploadの応答が送った内容（パス・ハッシュ・サイズ）と一致しなければdeployしません。
