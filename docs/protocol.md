@@ -43,7 +43,16 @@ CLIはファイル名をキーにしたmanifestを送信します。次のJSON�
 }
 ```
 
-新規作成時、CLIは `slug` と `baseVersion` を省略します。更新時、CLIは更新先の `slug` と基準となる `baseVersion` を指定します。`mode: replace` は配信ファイル一式の置換を表します。2026-11-30の実アカウント確認では、サービスは `mode` として `replace` と `patch` を受け付けました（`patch` は送ったファイルだけを更新し、`null` の項目を削除します）。CLIは `replace` だけを使います。
+新規作成時、CLIは `slug` と `baseVersion` を省略します。更新時、CLIは更新先の `slug` と基準となる `baseVersion` を指定します。`mode: replace` は配信ファイル一式の置換を表します。`push`・`create`・`rollback` は `mode: replace` を使い、`file replace`・`file patch` は `mode: patch` を使います。
+
+`mode: patch` について、2026-12-02に検証用Artifactで次のことを確かめました。
+
+- `title` と `favicon` を付けないと `400` でした。現在の値を付けると受け付けられ、タイトルは変わりませんでした。CLIは常に取得済みの値を付けます。
+- 内容を持つ項目はファイルの追加・置換、`null` の項目は削除になり、送らなかったファイルは残りました。
+- `baseVersion` が現在のバージョンと違うと `409 version_conflict` でした。
+- `index.html` の削除は `422` で拒否されました。CLIは送る前に拒否します。
+- 300ファイルの追加を、256件と44件の2回に分けて送ると、2回目の `baseVersion` に1回目が返したバージョンを指定して受け付けられ、最終的に303ファイルになりました。
+- 型付きArtifactで、型が管理しないパス（`project/` 以下）の追加は受け付けられました。型が管理するパスへの変更をサービスが拒否するかはpatchでは試していません。CLIは送る前に拒否します。
 
 型付きArtifactの詳細情報では、型が管理するファイルの各項目に `src`（型のArtifact IDとバージョン）が付きます。サービスはこれらのパスへの書き込みを `422`（`this file belongs to the artifact's type and can't be changed here`）で拒否し、`replace` で自身のファイルだけを送った場合は型のファイルを保持しました。manifestの項目で `src` などによる参照は受け付けられませんでした。
 

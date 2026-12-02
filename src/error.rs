@@ -47,6 +47,13 @@ pub enum Error {
     AlreadyAnswered,
     #[error("The document changed since --if-version, or it exists and the write needs --if-version. Read it with db get, then retry with its version.")]
     DocumentConflict,
+    /// A change split into several writes stopped part-way. The earlier parts are live.
+    #[error("{cause} The change was split into several writes and stopped part-way. Already live (in order): {}. {} paths are not confirmed; --json lists them.", applied_versions.join(", "), pending_paths.len())]
+    SplitStopped {
+        cause: Box<Error>,
+        applied_versions: Vec<String>,
+        pending_paths: Vec<String>,
+    },
 }
 
 /// How a write with an unknown outcome can be retried safely.
@@ -62,6 +69,8 @@ pub enum Retry {
     CheckAssets,
     /// Not resendable; `db get` shows whether the write was applied.
     CheckDocument,
+    /// Not resendable; `history` and `file list` show whether the change was applied.
+    CheckFiles,
 }
 
 impl Retry {
@@ -70,6 +79,7 @@ impl Retry {
             Self::None => "Do not rerun the same command. Check artifact info, share, list or history to see whether the write was applied.",
             Self::PushResend => "Do not rerun the same command. Check artifact history, or run push again with --resend-attempt <attempt_id> to resend this attempt safely.",
             Self::CheckDocument => "Do not rerun the same command. Read the document with db get to see whether the write was applied, then retry with its version.",
+            Self::CheckFiles => "Do not rerun the same command and do not use push --resend-attempt. Run history and file list to see whether the change was applied, and make the change again from the version you find there only if the change is not already applied; a replacement whose new text still contains the old text must not be applied twice.",
             Self::CheckAssets => "Do not rerun the same command. Run assets list and compare sha256 values to see whether the change was applied.",
             Self::CommentId => "Do not rerun the same command without --id. Run comments list --thread <thread> to see whether a Claude reply is there. If not, rerun comments reply with --id <attempt_id>; the same --id is not posted twice (the service answers replayed or summon_already_answered).",
         }
@@ -128,6 +138,7 @@ impl Error {
             Self::NotDeclared => "capability_not_declared",
             Self::AlreadyAnswered => "summon_already_answered",
             Self::DocumentConflict => "version_conflict",
+            Self::SplitStopped { cause, .. } => cause.code(),
         }
     }
 
@@ -141,12 +152,25 @@ impl Error {
             Self::Auth(_) | Self::Http { status: 401 } => 3,
             Self::Conflict | Self::DocumentConflict => 4,
             Self::OutcomeUnknown { .. } => 5,
+            Self::SplitStopped { cause, .. } => cause.exit_code(),
             Self::Refused { .. } => 6,
             _ => 1,
         }
     }
 
     pub fn as_json(&self) -> Value {
+        if let Self::SplitStopped {
+            cause,
+            applied_versions,
+            pending_paths,
+        } = self
+        {
+            let mut value = cause.as_json();
+            value["error"]["message"] = json!(self.to_string());
+            value["error"]["applied_versions"] = json!(applied_versions);
+            value["error"]["pending_paths"] = json!(pending_paths);
+            return value;
+        }
         let mut value =
             json!({"ok": false, "error": {"code": self.code(), "message": self.to_string()}});
         if matches!(self, Self::Auth(_) | Self::Http { status: 401 }) {

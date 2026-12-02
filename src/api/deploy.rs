@@ -16,6 +16,8 @@ use super::{artifact_id, artifact_url, validate_version, ApiClient, Deployment};
 pub struct Attempt {
     id: Uuid,
     resend: bool,
+    /// What to tell the caller when an update's outcome is unknown.
+    retry: Retry,
 }
 
 impl Attempt {
@@ -23,6 +25,15 @@ impl Attempt {
         Self {
             id: Uuid::new_v4(),
             resend: false,
+            retry: Retry::PushResend,
+        }
+    }
+
+    /// A partial update of single files. It cannot be rebuilt by `push --resend-attempt`.
+    pub fn for_files() -> Self {
+        Self {
+            retry: Retry::CheckFiles,
+            ..Self::new()
         }
     }
 
@@ -30,7 +41,11 @@ impl Attempt {
     pub fn resend(id: &str) -> Result<Self> {
         let id = Uuid::parse_str(id)
             .map_err(|_| Error::Validation("The attempt ID must be a UUID".into()))?;
-        Ok(Self { id, resend: true })
+        Ok(Self {
+            id,
+            resend: true,
+            retry: Retry::PushResend,
+        })
     }
 
     pub fn id(&self) -> String {
@@ -81,7 +96,7 @@ impl ApiClient {
         let unknown = || Error::OutcomeUnknown {
             attempt_id: Some(attempt.id()),
             retry: if expected_id.is_some() {
-                Retry::PushResend
+                attempt.retry
             } else {
                 Retry::None
             },

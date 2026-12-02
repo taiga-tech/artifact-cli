@@ -25,7 +25,7 @@
 | `5`        | 書き込みの結果が不明。反映されたかもしれない                 | `outcome_unknown`                                                                                                                          |
 | `6`        | サービスが一時的に拒否した、または上限に達したと応答した     | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit`                                                                    |
 
-- `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
+- `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback`・`file replace`・`file patch` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
 - 終了コード6のエラー：サービスが `Retry-After` を返した場合は `retry_after_seconds` を、`plan_limit` の場合は上限の種類を `limit` に出力します。CLIは自動で再試行しません。deploy・共有設定の変更・削除・名前変更・ピン留めといった書き込みの503は、反映されたかを判断できないため、終了コード6ではなく `outcome_unknown` として扱います。
 - `type_file_locked`：型が管理するファイルを変更しようとしてサービスに拒否されました。Artifact自身のファイルだけを変更してください。
 - `capability_not_declared`：その操作に必要な機能（例：`profiles` には `user`、`assets` には `assets`）を、公開中のバージョンが宣言していません。`push --capability` で宣言してから再実行します。
@@ -34,42 +34,45 @@
 
 ## 通信と書き込み
 
-| 操作                                                          | サーバーへの通信 | ローカルへの書き込み         | 配信先への変更                         |
-| ------------------------------------------------------------- | ---------------- | ---------------------------- | -------------------------------------- |
-| `doctor`                                                      | なし             | なし                         | なし                                   |
-| `doctor --online`                                             | 読み取り         | なし                         | なし                                   |
-| `list` / `info` / `history`                                   | 読み取り         | なし                         | なし                                   |
-| `share`                                                       | 読み取り         | なし                         | なし                                   |
-| `share --mode MODE --yes`                                     | あり             | なし                         | 閲覧権限の変更                         |
-| `share --add/--remove UUID --yes`                             | あり             | なし                         | 共有するメンバーの変更                 |
-| `rename`                                                      | あり             | なし                         | タイトルの変更（新しいバージョン）     |
-| `comments list` / `profiles`                                  | 読み取り         | なし                         | なし                                   |
-| `comments reply`                                              | あり             | なし                         | Claude名義のコメント                   |
-| `comments resolve`                                            | あり             | なし                         | スレッドの解決                         |
-| `assets list`                                                 | 読み取り         | なし                         | なし                                   |
-| `assets get --output FILE`                                    | 読み取り         | 新しいファイル1つ            | なし                                   |
-| `assets upload` / `assets copy`                               | あり             | なし                         | アップロード済みデータの追加           |
-| `assets delete --yes`                                         | あり             | なし                         | アップロード済みデータの削除           |
-| `db whoami` / `db get` / `db list` / `db query`               | 読み取り         | なし                         | なし                                   |
-| `db set` / `db update` / `db delete` / `db edit` / `db batch` | あり             | なし                         | DBの文書の書き込み                     |
-| `pin` / `unpin`                                               | あり             | なし                         | サイドバーのピン留め                   |
-| `init`                                                        | なし             | 設定                         | なし                                   |
-| `types` / `types show` / `types read` / `types instances`     | 読み取り         | なし                         | なし                                   |
-| `contract`                                                    | 読み取り         | なし                         | なし                                   |
-| `create --dry-run`                                            | なし             | なし                         | なし                                   |
-| `create`                                                      | あり             | 設定・同期状態               | 新規作成・閲覧権限の設定               |
-| `create --type TYPE --output DIR`                             | あり             | 取得ファイル・設定・同期状態 | 型からの新規作成・閲覧権限の設定       |
-| `pull`                                                        | 読み取り         | 取得ファイル・設定・同期状態 | なし                                   |
-| `push --dry-run`                                              | なし             | なし                         | なし                                   |
-| `push`                                                        | あり             | 同期状態                     | ファイル一式の置換                     |
-| `status` / `diff`                                             | なし             | なし                         | なし                                   |
-| `diff --remote`                                               | 読み取り         | なし                         | なし                                   |
-| `rollback --dry-run`                                          | 読み取り         | なし                         | なし                                   |
-| `rollback`                                                    | あり             | なし                         | 過去のファイルを新バージョンとして反映 |
-| `open --print`                                                | なし             | なし                         | なし                                   |
-| `open`                                                        | ブラウザが通信   | CLIからはなし                | なし                                   |
-| `delete`                                                      | あり             | なし                         | Artifactを削除                         |
-| `watch`                                                       | 変更時に通信     | 更新時に同期状態             | 変更時にファイル一式を置換             |
+| 操作                                                                         | サーバーへの通信 | ローカルへの書き込み         | 配信先への変更                         |
+| ---------------------------------------------------------------------------- | ---------------- | ---------------------------- | -------------------------------------- |
+| `doctor`                                                                     | なし             | なし                         | なし                                   |
+| `doctor --online`                                                            | 読み取り         | なし                         | なし                                   |
+| `list` / `info` / `history`                                                  | 読み取り         | なし                         | なし                                   |
+| `share`                                                                      | 読み取り         | なし                         | なし                                   |
+| `share --mode MODE --yes`                                                    | あり             | なし                         | 閲覧権限の変更                         |
+| `share --add/--remove UUID --yes`                                            | あり             | なし                         | 共有するメンバーの変更                 |
+| `rename`                                                                     | あり             | なし                         | タイトルの変更（新しいバージョン）     |
+| `comments list` / `profiles`                                                 | 読み取り         | なし                         | なし                                   |
+| `comments reply`                                                             | あり             | なし                         | Claude名義のコメント                   |
+| `comments resolve`                                                           | あり             | なし                         | スレッドの解決                         |
+| `assets list`                                                                | 読み取り         | なし                         | なし                                   |
+| `assets get --output FILE`                                                   | 読み取り         | 新しいファイル1つ            | なし                                   |
+| `assets upload` / `assets copy`                                              | あり             | なし                         | アップロード済みデータの追加           |
+| `assets delete --yes`                                                        | あり             | なし                         | アップロード済みデータの削除           |
+| `db whoami` / `db get` / `db list` / `db query`                              | 読み取り         | なし                         | なし                                   |
+| `db set` / `db update` / `db delete` / `db edit` / `db batch`                | あり             | なし                         | DBの文書の書き込み                     |
+| `pin` / `unpin`                                                              | あり             | なし                         | サイドバーのピン留め                   |
+| `init`                                                                       | なし             | 設定                         | なし                                   |
+| `types` / `types show` / `types read` / `types instances`                    | 読み取り         | なし                         | なし                                   |
+| `contract`                                                                   | 読み取り         | なし                         | なし                                   |
+| `create --dry-run`                                                           | なし             | なし                         | なし                                   |
+| `create`                                                                     | あり             | 設定・同期状態               | 新規作成・閲覧権限の設定               |
+| `create --type TYPE --output DIR`                                            | あり             | 取得ファイル・設定・同期状態 | 型からの新規作成・閲覧権限の設定       |
+| `pull`                                                                       | 読み取り         | 取得ファイル・設定・同期状態 | なし                                   |
+| `file list` / `file get` / `file replace --dry-run` / `file patch --dry-run` | 読み取り         | なし                         | なし                                   |
+| `file get --output FILE`                                                     | 読み取り         | 新しいファイル1つ            | なし                                   |
+| `file replace` / `file patch`                                                | あり             | なし                         | 指定したファイルだけの変更             |
+| `push --dry-run`                                                             | なし             | なし                         | なし                                   |
+| `push`                                                                       | あり             | 同期状態                     | ファイル一式の置換                     |
+| `status` / `diff`                                                            | なし             | なし                         | なし                                   |
+| `diff --remote`                                                              | 読み取り         | なし                         | なし                                   |
+| `rollback --dry-run`                                                         | 読み取り         | なし                         | なし                                   |
+| `rollback`                                                                   | あり             | なし                         | 過去のファイルを新バージョンとして反映 |
+| `open --print`                                                               | なし             | なし                         | なし                                   |
+| `open`                                                                       | ブラウザが通信   | CLIからはなし                | なし                                   |
+| `delete`                                                                     | あり             | なし                         | Artifactを削除                         |
+| `watch`                                                                      | 変更時に通信     | 更新時に同期状態             | 変更時にファイル一式を置換             |
 
 `create` と `push` の `--dry-run` は配信先を確認しません。そのため、試行結果が成功しても認証や更新時の競合については未確認です。
 
@@ -233,6 +236,30 @@ artifact pull "$ARTIFACT_ID" --output ./older-dashboard --version '履歴のバ�
 CLIは全ファイルの取得と検証を完了してから保存先を作成します。CLIは元のファイルを取得するため、配信時にホスト側が挿入するスクリプトなどをローカル成果物に混ぜません。
 
 過去バージョンを取得した場合、保存される更新基準も過去バージョンになります。その後の `push` は、配信先の現在のバージョンと一致しなければ競合として停止します。
+
+## ファイル単位の操作
+
+ローカルのコピーを用意せずに、ファイルを1つずつ読み、変更します。
+
+```bash
+artifact file list "$ARTIFACT_ID"
+artifact file get "$ARTIFACT_ID" notes.txt --output ./notes.txt
+artifact file replace "$ARTIFACT_ID" notes.txt --old '古い文' --new '新しい文' --dry-run
+artifact file replace "$ARTIFACT_ID" notes.txt --old '古い文' --new '新しい文'
+artifact file patch "$ARTIFACT_ID" --base-version 'file listで確認したバージョン' \
+  --put docs/guide.md=./guide.md --delete old.txt
+```
+
+- `file list`: 版（`version`）と、各ファイルのパス・種類・サイズ・`sha256`・`type_managed`（型が管理するファイルか）を出力します。`--version` で過去の版を指定できます。
+- `file get`: 1つのファイルを読みます。UTF-8のテキストは `content`、それ以外は `content_base64` に出力します。一覧に値がある場合、サイズと `sha256` を取得したデータで検証します。`--output` は新しいファイルだけを作り、既存のファイルやリンクを上書きしません。
+- `file replace`: 現在のファイルを読み、CLI側で文字列を置換して、そのファイルだけを送ります。`--old` が0件または複数件に一致する場合はエラーです（複数件を置換するには `--all`）。UTF-8のテキストだけを対象にします。
+- `file patch`: `--put パス=ローカルファイル` でファイルを追加・置換し、`--delete パス` で削除します。`--base-version` は必須で、読み取った版を指定します。`index.html` は削除できません。置き換えるには `--put` を使います。
+
+どの操作も、変更前の版を更新条件（`baseVersion`）に使います。`file replace` は読み取った版を使い、`file patch` は指定した版を使います。現在の版で補ったり、条件を外したりしません。他の更新が入っていると競合（終了コード4）で止まります。型が管理するファイルの変更は、送る前に拒否します。ローカルの `.artifact-state.json` には触れません。そのため、取得済みのコピーからの次の `push` は競合で止まり、新しいディレクトリへの `pull` から作り直します。
+
+256件または16 MiB（エンコード後）を超える変更は、既定では拒否します。`--split` を付けると、パスの順に複数回へ分けて送ります。各回の更新条件は直前の回が返したバージョンです。途中で失敗したら、以降は送りません。2回目以降で失敗した場合、エラーの `applied_versions` に反映済みのバージョン、`pending_paths` に反映を確認できていないパス（失敗した回と未送信の回）を `--json` で出力します（通常の表示には反映済みのバージョンと件数が出ます）。1回目で失敗した場合は通常のエラーです。送る前に、すべての回のラベルとエンコード後のサイズを検証します。1ファイルでも1回に収まらない大きさのものは送れません。
+
+結果が不明（`outcome_unknown`、終了コード5）の場合、`attempt_id` を返しますが、`push --resend-attempt` では再送できません。`history` と `file list` で反映を確認します。`file replace` と `file patch` の `--dry-run` は、読み取りだけを行い、何も送りません。`file patch --dry-run` は現在のバージョン（`live_version`）と比べて、基準が古ければ `would_conflict: true` を返します。`file replace` は実行のたびに現在のファイルを読み直すため、`--dry-run` のあとに他の更新が入ると、実行時には別の版を基準にします。
 
 ## 更新
 

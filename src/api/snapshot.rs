@@ -27,33 +27,14 @@ impl ApiClient {
             {
                 return Err(Error::Protocol("Artifact files exceed 256 MiB".into()));
             }
-            let response = self
-                .asset_response(
-                    &metadata.id,
-                    &metadata.version,
-                    &format!("_src/{}", entry.path),
+            let bytes = self
+                .download_entry(
+                    &metadata,
                     token,
+                    &entry,
+                    MAX_LOCAL_BYTES.saturating_sub(total),
                 )
                 .await?;
-            if !response.status().is_success() {
-                return Err(Error::Http {
-                    status: response.status().as_u16(),
-                });
-            }
-            let bytes = read_limited(response, MAX_LOCAL_BYTES.saturating_sub(total)).await?;
-            if entry.size.is_some_and(|size| size != bytes.len() as u64) {
-                return Err(Error::Protocol(
-                    "Downloaded file size does not match its manifest".into(),
-                ));
-            }
-            if let Some(expected) = entry.sha256 {
-                let actual = format!("{:x}", Sha256::digest(&bytes));
-                if !expected.eq_ignore_ascii_case(&actual) {
-                    return Err(Error::Protocol(
-                        "Downloaded file checksum does not match its manifest".into(),
-                    ));
-                }
-            }
             total += bytes.len();
             assets.push(RemoteAsset {
                 path: entry.path,
@@ -68,7 +49,49 @@ impl ApiClient {
         })
     }
 
-    async fn manifest(&self, metadata: &ArtifactMetadata, token: &str) -> Result<Vec<FileEntry>> {
+    /// Download one file of a version and check it against its manifest entry.
+    pub(super) async fn download_entry(
+        &self,
+        metadata: &ArtifactMetadata,
+        token: &str,
+        entry: &FileEntry,
+        limit: usize,
+    ) -> Result<Vec<u8>> {
+        let response = self
+            .asset_response(
+                &metadata.id,
+                &metadata.version,
+                &format!("_src/{}", entry.path),
+                token,
+            )
+            .await?;
+        if !response.status().is_success() {
+            return Err(Error::Http {
+                status: response.status().as_u16(),
+            });
+        }
+        let bytes = read_limited(response, limit).await?;
+        if entry.size.is_some_and(|size| size != bytes.len() as u64) {
+            return Err(Error::Protocol(
+                "Downloaded file size does not match its manifest".into(),
+            ));
+        }
+        if let Some(expected) = &entry.sha256 {
+            let actual = format!("{:x}", Sha256::digest(&bytes));
+            if !expected.eq_ignore_ascii_case(&actual) {
+                return Err(Error::Protocol(
+                    "Downloaded file checksum does not match its manifest".into(),
+                ));
+            }
+        }
+        Ok(bytes)
+    }
+
+    pub(super) async fn manifest(
+        &self,
+        metadata: &ArtifactMetadata,
+        token: &str,
+    ) -> Result<Vec<FileEntry>> {
         if let Some(files) = &metadata.files {
             return Ok(files.clone());
         }
@@ -120,7 +143,7 @@ impl ApiClient {
     }
 }
 
-fn validate_entries(entries: &[FileEntry], count: Option<usize>) -> Result<()> {
+pub(super) fn validate_entries(entries: &[FileEntry], count: Option<usize>) -> Result<()> {
     if entries.is_empty()
         || entries.len() > MAX_LOCAL_FILES
         || count.is_some_and(|count| count != entries.len())

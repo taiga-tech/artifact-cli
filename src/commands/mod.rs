@@ -5,8 +5,10 @@ mod db_cmd;
 mod db_input;
 mod db_read;
 mod declare;
+mod file_cmd;
 mod local;
 mod manage;
+mod patch_payload;
 mod payload;
 mod publish;
 mod read;
@@ -21,6 +23,10 @@ mod tests_create_type;
 mod tests_db_cmd;
 #[cfg(test)]
 mod tests_declare;
+#[cfg(test)]
+mod tests_file_cmd;
+#[cfg(test)]
+mod tests_file_split;
 #[cfg(test)]
 mod tests_remote;
 #[cfg(test)]
@@ -135,6 +141,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
             )
             .await
         }
+        Command::File { action } => file_cmd::run(&context, action).await,
         Command::Status => local::status(),
         Command::Diff { remote } => sync::diff(&context, remote).await,
         Command::History { target: input } => {

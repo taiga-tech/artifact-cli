@@ -33,6 +33,10 @@ version conflict or silently replace it with the latest version. After
 `outcome_unknown`, do not rerun the command; check history or use
 `push --resend-attempt ATTEMPT_ID`. Never resend writes automatically.
 
+`file replace` and `file patch` change single files without a local copy.
+Their base version is the version that was read; never replace it with the
+latest. They cannot be resent with `push --resend-attempt`.
+
 An explicit user request to update an artifact authorizes the corresponding
 push. Do not infer authorization to delete an artifact or broaden its sharing
 from a request to edit local files.

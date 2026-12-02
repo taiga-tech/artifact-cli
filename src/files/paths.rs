@@ -79,7 +79,7 @@ pub fn validate_set<'a>(paths: impl IntoIterator<Item = &'a str>) -> Result<()> 
         }
         if files.len() > MAX_LOCAL_FILES {
             return Err(Error::Validation(
-                "An artifact may contain at most 256 files.".into(),
+                "An artifact may contain at most 4080 files.".into(),
             ));
         }
     }

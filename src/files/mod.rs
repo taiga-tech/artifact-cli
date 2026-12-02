@@ -1,11 +1,13 @@
 //! Validated static assets and no-overwrite snapshot storage.
 
 mod collect;
+mod local;
 mod mime;
 mod paths;
 mod snapshot;
 
 pub use collect::collect;
+pub use local::read_local_file;
 pub use paths::{validate_path, validate_set};
 pub use snapshot::{write_snapshot, write_snapshot_with};
 
@@ -63,6 +65,22 @@ pub fn decoded_len(file: &UploadFile) -> usize {
 /// Validate and encode original bytes using the Frame manifest format.
 pub fn bundle_from_files(files: &[FileBytes]) -> Result<Bundle> {
     validate_set(files.iter().map(|file| file.path.as_str()))?;
+    encode_files(files)
+}
+
+/// Encode some files of an artifact for a partial update. Unlike a complete
+/// set it needs no `index.html`, but every path is still validated and the
+/// paths may not repeat, even in another letter case.
+pub fn encode_files(files: &[FileBytes]) -> Result<Bundle> {
+    let mut seen = std::collections::BTreeSet::new();
+    for file in files {
+        validate_path(&file.path)?;
+        if !seen.insert(file.path.to_lowercase()) {
+            return Err(Error::Validation(
+                "Asset paths contain duplicates or case-insensitive collisions.".into(),
+            ));
+        }
+    }
     let mut bundle = Bundle {
         manifest: BTreeMap::new(),
         raw_bytes: 0,
