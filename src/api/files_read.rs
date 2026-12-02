@@ -17,6 +17,29 @@ pub struct FileInfo {
 }
 
 impl ApiClient {
+    /// The files `metadata`'s version serves from the artifact's type (path ->
+    /// SHA-256 when known). When the details omit the file list, the version's
+    /// own file list is consulted when it is available.
+    pub async fn type_files(
+        &self,
+        metadata: &ArtifactMetadata,
+    ) -> Result<std::collections::BTreeMap<String, Option<String>>> {
+        let mut found = metadata.type_files();
+        if metadata.files.is_none() {
+            // A best effort: when the list is unavailable, the service still
+            // refuses a write to a type file (HTTP 422), so do not block here.
+            if let Ok((_, listed)) = self.list_files(&metadata.id, Some(&metadata.version)).await {
+                found.extend(
+                    listed
+                        .into_iter()
+                        .filter(|file| file.type_managed)
+                        .map(|file| (file.path, file.sha256)),
+                );
+            }
+        }
+        Ok(found)
+    }
+
     /// The complete file list of a version (the live one when `version` is `None`).
     pub async fn list_files(
         &self,

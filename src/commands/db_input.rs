@@ -68,15 +68,12 @@ pub(super) fn parse_data_any(arg: &str, mut stdin: impl Read) -> Result<Value> {
             .map_err(|_| Error::Validation("Data must be UTF-8 JSON".into()))?;
         buffer
     } else if let Some(path) = arg.strip_prefix('@') {
-        let metadata = std::fs::symlink_metadata(path)
-            .map_err(|_| Error::Validation(format!("{path}: no such file")))?;
-        if !metadata.file_type().is_file() {
-            return Err(Error::Validation(format!("{path}: not a regular file")));
-        }
-        if metadata.len() > MAX_DATA_BYTES as u64 {
-            return Err(Error::Validation("Data exceeds 1 MiB".into()));
-        }
-        std::fs::read_to_string(path)
+        // One handle for the checks and the read; a link or special file is refused.
+        let bytes = crate::files::read_regular_file(std::path::Path::new(path), MAX_DATA_BYTES)
+            .map_err(|_| {
+                Error::Validation(format!("{path}: not a readable regular file within 1 MiB"))
+            })?;
+        String::from_utf8(bytes)
             .map_err(|_| Error::Validation(format!("{path}: not readable UTF-8")))?
     } else {
         arg.to_owned()

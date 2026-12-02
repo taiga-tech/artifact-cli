@@ -61,10 +61,10 @@ pub(super) async fn rollback(
     let restored = bundle_from_files(&snapshot.assets)?;
     // The write lands on the live artifact, so its type files are the ones the
     // service refuses. Historical details may omit the per-file `src` marker.
+    let live_details = client.detail(&id, None).await?;
     let type_files = client
-        .detail(&id, None)
+        .type_files(&live_details)
         .await?
-        .type_files()
         .into_keys()
         .chain(snapshot.metadata.type_files().into_keys())
         .map(|path| (path, None))

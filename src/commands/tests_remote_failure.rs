@@ -133,7 +133,8 @@ async fn push_preserves_live_title_when_no_title_flag_is_supplied() {
             ResponseTemplate::new(200)
                 .set_body_json(json!({"ver":"v1","live":"v1","title":"Current remote title"})),
         )
-        .expect(1)
+        // The details omit the file list, so push reads them once more for type files.
+        .expect(1..=2)
         .mount(&server)
         .await;
     Mock::given(method("POST"))

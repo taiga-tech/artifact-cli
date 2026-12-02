@@ -12,12 +12,17 @@ use crate::files::{MAX_LOCAL_BYTES, MAX_LOCAL_FILES};
 
 impl ApiClient {
     pub async fn snapshot(&self, id: &str, version: Option<&str>) -> Result<Snapshot> {
-        let metadata = self.detail(id, version).await?;
+        let mut metadata = self.detail(id, version).await?;
         let token = metadata.asset_token.as_ref().ok_or_else(|| {
             Error::Auth("Artifact source files require authenticated owner access".into())
         })?;
         let entries = self.manifest(&metadata, token).await?;
         validate_entries(&entries, metadata.file_count)?;
+        // The details may omit the file list; keep the one the manifest gave, so
+        // the type markers in it are not lost to the caller.
+        if metadata.files.is_none() {
+            metadata.files = Some(entries.clone());
+        }
         let mut assets = Vec::with_capacity(entries.len());
         let mut total: usize = 0;
         for entry in entries {

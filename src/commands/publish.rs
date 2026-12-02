@@ -210,8 +210,9 @@ pub(super) async fn push_checked(
     }
     // Judge local type files against what was pulled when known: a type file
     // the user did not touch is excluded even if the type has moved on since.
-    let type_files: BTreeMap<_, _> = current
-        .type_files()
+    let type_files: BTreeMap<_, _> = client
+        .type_files(&current)
+        .await?
         .into_iter()
         .map(|(path, live)| {
             let pulled = saved_state
