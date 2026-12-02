@@ -63,7 +63,7 @@ pub(super) fn plan(
         let size = decoded_len(file);
         if size > STAGE_FILE_MAX {
             return Err(Error::Validation(format!(
-                "{path} is larger than 20 MiB, the most one file may hold."
+                "{path} is larger than 18 MiB, the most one staged file may hold."
             )));
         }
         let sha =

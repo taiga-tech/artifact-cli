@@ -15,8 +15,9 @@ use std::collections::BTreeSet;
 /// Target encoded size of one upload request. The service accepted 27 MiB and
 /// refused 32 MiB (2026-12-02); the CLI stays well below.
 pub const UPLOAD_CHUNK: usize = 15 * 1024 * 1024;
-/// The most one upload request may carry, for a single large file.
-pub const UPLOAD_REQUEST_MAX: usize = 24 * 1024 * 1024;
+/// The most one upload request may carry, for a single large file. The service
+/// accepted a 27 MiB body and refused 32 MiB (2026-12-02).
+pub const UPLOAD_REQUEST_MAX: usize = 26 * 1024 * 1024;
 
 /// File content ready to stage: `content` is the wire form (text as is,
 /// binary as Base64) and `sha256` is over the original bytes.
@@ -253,7 +254,7 @@ mod tests {
         let groups = group_by_size(&files).unwrap();
         let sizes: Vec<_> = groups.iter().map(|group| group.len()).collect();
         assert_eq!(sizes, [1, 1, 2], "a+b exceed 15 MiB, b+c too; d joins c");
-        assert!(group_by_size(&[file("huge", 25 * mb)]).is_err());
+        assert!(group_by_size(&[file("huge", 27 * mb)]).is_err());
         let single = [file("one", 20 * mb)];
         let large = group_by_size(&single).unwrap();
         assert_eq!(
