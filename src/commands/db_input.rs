@@ -13,6 +13,35 @@ pub(super) fn idem() -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(uuid::Uuid::new_v4().as_bytes())
 }
 
+/// A `--idem` token given by the user: 16-64 URL-safe base64 characters.
+pub(super) fn parse_idem(token: &str) -> Result<String> {
+    if !(16..=64).contains(&token.len())
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err(Error::Validation(
+            "--idem is 16-64 characters: A-Z a-z 0-9 - _".into(),
+        ));
+    }
+    Ok(token.to_owned())
+}
+
+/// Refuse two writes to one document, however its path was spelled.
+pub(super) fn reject_duplicate_paths(ops: &[Value]) -> Result<()> {
+    let mut seen = HashSet::new();
+    for (index, op) in ops.iter().enumerate() {
+        let path = op["path"].as_str().unwrap_or_default();
+        if !seen.insert(path) {
+            return Err(Error::Validation(format!(
+                "Write {}: {path} appears more than once (data/users/me is the caller's own ID)",
+                index + 1
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// `--where FIELD OP VALUE` triples. VALUE is JSON when it parses, else a string.
 pub(super) fn parse_where(raw: &[String]) -> Result<Vec<Value>> {
     if !raw.len().is_multiple_of(3) {
