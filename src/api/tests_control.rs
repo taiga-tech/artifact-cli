@@ -217,3 +217,29 @@ fn production_client_is_fixed_to_the_anthropic_api_origin() {
     let client = ApiClient::new(HeaderValue::from_static("Bearer dummy-credential")).unwrap();
     assert_eq!(client.base.as_str(), "https://api.anthropic.com/");
 }
+
+#[tokio::test]
+async fn asset_host_redirects_are_not_followed_and_carry_no_oauth_header() {
+    let origin = MockServer::start().await;
+    let destination = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(302)
+                .insert_header("location", format!("{}/capture", destination.uri())),
+        )
+        .expect(1)
+        .mount(&origin)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(0)
+        .mount(&destination)
+        .await;
+    let response = ApiClient::mock(&origin.uri())
+        .asset_response(ID, "v1", "index.html", "asset-token")
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 302);
+    let sent = origin.received_requests().await.unwrap();
+    assert!(sent[0].headers.get("authorization").is_none());
+}
