@@ -1,11 +1,14 @@
 //! `db whoami|get|list|query|set|update|delete|edit|batch`.
-use super::db_input::{batch_ops, idem, parse_data, parse_data_any, parse_order, parse_where};
+use super::db_input::{
+    batch_ops, idem, parse_data, parse_data_any, parse_idem, parse_order, parse_where,
+    reject_duplicate_paths,
+};
 use super::db_read::{document_path, list, resolve_me};
 use super::{target, Context};
 use crate::api::{document_view, validate_collection, validate_doc_id, write_view};
 use crate::cli::DbAction;
 use crate::cli_actions::RequiredCondition;
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, Retry};
 use serde_json::{json, Value};
 
 /// `--if-version N` / `--unconditional` as (ifVersion, requireVersion).
@@ -161,6 +164,7 @@ pub(super) async fn run(context: &Context, action: DbAction) -> Result<Value> {
             old,
             new,
             replace_all,
+            idem: token,
             condition: c,
         } => {
             if field.is_empty() || old.is_empty() {
@@ -169,7 +173,11 @@ pub(super) async fn run(context: &Context, action: DbAction) -> Result<Value> {
                 ));
             }
             let (if_version, require) = required(&c)?;
-            let mut args = json!({"field": field, "old_str": old, "new_str": new, "idem": idem()});
+            let token = match token {
+                Some(token) => parse_idem(&token)?,
+                None => idem(),
+            };
+            let mut args = json!({"field": field, "old_str": old, "new_str": new, "idem": token});
             if replace_all {
                 args["replace_all"] = json!(true);
             }
@@ -185,6 +193,7 @@ pub(super) async fn run(context: &Context, action: DbAction) -> Result<Value> {
                 require,
             )
             .await
+            .map_err(|error| with_attempt(error, &token))
         }
         DbAction::Batch {
             scope,
@@ -200,6 +209,8 @@ pub(super) async fn run(context: &Context, action: DbAction) -> Result<Value> {
                 let path = op["path"].as_str().unwrap_or_default().to_owned();
                 op["path"] = json!(resolve_me(&client, &id, &path, level).await?);
             }
+            // `me` and its real ID are one document, so compare resolved paths.
+            reject_duplicate_paths(&ops)?;
             let raw = client
                 .db(&id, "batch", json!({"ops": ops}), level, !unconditional)
                 .await?;
@@ -241,4 +252,15 @@ async fn write(
     result["artifact_id"] = json!(id);
     result["path"] = json!(path);
     Ok(result)
+}
+
+/// An edit whose result is unknown reports its token as the attempt ID.
+fn with_attempt(error: Error, token: &str) -> Error {
+    match error {
+        Error::OutcomeUnknown { .. } => Error::OutcomeUnknown {
+            attempt_id: Some(token.to_owned()),
+            retry: Retry::DbEditIdem,
+        },
+        other => other,
+    }
 }

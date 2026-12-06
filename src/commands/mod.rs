@@ -25,6 +25,8 @@ mod tests_create_type;
 #[cfg(test)]
 mod tests_db_cmd;
 #[cfg(test)]
+mod tests_db_idem;
+#[cfg(test)]
 mod tests_declare;
 #[cfg(test)]
 mod tests_file_cmd;

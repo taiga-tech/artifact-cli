@@ -235,6 +235,9 @@ pub enum DbAction {
         #[arg(long)]
         /// Ask the service to replace every occurrence (its handling of several matches is unconfirmed).
         replace_all: bool,
+        /// The idempotency token of an earlier edit that ended in outcome_unknown (16-64 characters: A-Z a-z 0-9 - _).
+        #[arg(long)]
+        idem: Option<String>,
         #[command(flatten)]
         condition: RequiredCondition,
     },

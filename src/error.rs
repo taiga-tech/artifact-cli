@@ -75,6 +75,8 @@ pub enum Retry {
     CheckAssets,
     /// Not resendable; `db get` shows whether the write was applied.
     CheckDocument,
+    /// `db edit --idem <attempt_id>` with the same arguments replays the edit.
+    DbEditIdem,
     /// Not resendable; `history` and `file list` show whether the change was applied.
     CheckFiles,
     /// Not resendable; `info` on the reserved artifact ID shows whether it was created.
@@ -87,6 +89,7 @@ impl Retry {
             Self::None => "Do not rerun the same command. Check artifact info, share, list or history to see whether the write was applied.",
             Self::PushResend => "Do not rerun the same command. Check artifact history, or run push again with --resend-attempt <attempt_id> to resend this attempt safely.",
             Self::CheckDocument => "Do not rerun the same command. Read the document with db get to see whether the write was applied; retry only if it was not, and use the version you read. An edit that was applied must not be repeated.",
+            Self::DbEditIdem => "Read the document with db get to see whether the edit was applied. To settle it either way, rerun the same db edit command with identical arguments and --idem <attempt_id>: the service answers a repeated token with the first result instead of applying the edit again. Do not rerun it without --idem, and do not change its arguments.",
             Self::CheckFiles => "Do not rerun the same command and do not use push --resend-attempt. Run history and file list to see whether the change was applied, and make the change again from the version you find there only if the change is not already applied; a replacement whose new text still contains the old text must not be applied twice.",
             Self::CheckInfo => "Do not rerun create. Run info on the reserved artifact ID (see reserved_artifact_id) and history to see whether it was created; if it was, use that artifact instead of creating another.",
             Self::CheckAssets => "Do not rerun the same command. Run assets list and compare sha256 values to see whether the change was applied.",
