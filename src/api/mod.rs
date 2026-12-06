@@ -38,6 +38,8 @@ mod tests_db;
 #[cfg(test)]
 mod tests_deploy;
 #[cfg(test)]
+mod tests_incomplete;
+#[cfg(test)]
 mod tests_snapshot;
 #[cfg(test)]
 mod tests_types;

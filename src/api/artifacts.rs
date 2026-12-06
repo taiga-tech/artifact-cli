@@ -1,5 +1,5 @@
 //! Artifact housekeeping: the paged gallery listing, access state, rename and pins.
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, Retry};
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -204,6 +204,13 @@ impl ApiClient {
             .get("version")
             .and_then(Value::as_str)
             .filter(|v| validate_version(v).is_ok());
+        // Without the new version, the answer does not show the rename was recorded.
+        let Some(version) = version else {
+            return Err(Error::OutcomeUnknown {
+                attempt_id: None,
+                retry: Retry::None,
+            });
+        };
         Ok(json!({
             "artifact_id":id,
             "artifact_url":artifact_url(&id),
