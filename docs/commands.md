@@ -382,6 +382,7 @@ artifact share "$ARTIFACT_ID" --remove "$ACCOUNT_UUID" --yes
 - `--add ACCOUNT_UUID`: 指定した人と共有します。繰り返し指定できます。
 - `--remove ACCOUNT_UUID`: 指定した人との共有をやめます。繰り返し指定できます。
 - `--access view|comment`: `--add` で追加した人の権限です。既定値は `comment` です。`view` は、サービスが閲覧のみの共有を許可している場合（`viewers_enabled: true`）に使えます。
+- 変更後の確認：追加した人が共有対象に入っていること、削除した人がどの一覧にもいないことを確かめます。`--access` で指定した権限の種類まで確かめるかどうかは、実機で確認できていません（`docs/verification.md`）。必要なら `share` で `viewers` と `commenters` を確かめてください。
 - `--yes`: 利用者は共有設定の変更時にこの引数を指定します。`--add` と `--remove` でも必須です。
 
 人はclaude.aiのアカウントUUIDで指定します。メールアドレスからUUIDを調べる手段はありません。`--add` / `--remove` は `--mode` と同時に指定できません。公開設定（`public`）のArtifactでは、先に `--mode` で範囲を狭めます。所有者自身は追加しません。

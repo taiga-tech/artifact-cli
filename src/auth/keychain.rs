@@ -1,6 +1,7 @@
 use super::MAX_CREDENTIAL_BYTES;
 use crate::error::{Error, Result};
 use std::io::Read;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -9,7 +10,13 @@ use zeroize::Zeroizing;
 /// Only item-not-found allows a file fallback. Access denial, cancellation and
 /// a locked Keychain are surfaced instead of silently choosing another store.
 pub(super) fn read_default() -> Result<Option<Zeroizing<Vec<u8>>>> {
-    let mut child = Command::new("/usr/bin/security")
+    read_with(Path::new("/usr/bin/security"))
+}
+
+/// `read_default` with the reader program as a parameter, so tests can use a
+/// dummy program instead of the real Keychain.
+pub(super) fn read_with(program: &Path) -> Result<Option<Zeroizing<Vec<u8>>>> {
+    let mut child = Command::new(program)
         .args([
             "find-generic-password",
             "-s",

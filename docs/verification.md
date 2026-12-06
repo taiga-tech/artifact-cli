@@ -69,6 +69,9 @@ RustSecデータベースの参照コミットは `ea5dfbd1213db9152043a034f2838
 3. `share <ID>` で、`users` と `commenters` に追加されたことを確かめる。
 4. `share <ID> --remove <UUID> --yes` を実行し、削除されたことを確かめる。
 5. 検証用Artifactを削除する。
+6. 手順3と4で、変更後の `viewers` と `commenters` の形を記録する。`--access view` で追加した人が `commenters` に残らないこと、`--access comment` で追加した人が `viewers` に残らないことを確かめられたら、`applied`（`src/api/sharing_change.rs`）が権限の種類も見るように直す。
+
+2026-12-06 時点の事後確認（`applied`）は、追加した人が `read.users` にいることと、削除した人がどの一覧にもいないことだけを見ます。`--access` の種類（`viewers` か `commenters` か）は見ません。協力者のアカウントUUIDがなく、変更後の読み出しの形を実機で確かめられないため、厳しくすると成功した変更を失敗と表示するおそれがあります。上の手順6を実施するまで、この確認は緩いままにします。
 
 ## 2026年12月2日：#4 型の詳細と実行環境の仕様
 

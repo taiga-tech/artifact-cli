@@ -179,3 +179,50 @@ fn symlink_credential_file_is_rejected() {
         .to_string();
     assert!(error.contains("symlink"));
 }
+
+#[cfg(unix)]
+mod keychain_reader {
+    use super::super::keychain::read_with;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+
+    /// A dummy reader program: a shell script that ignores its arguments.
+    fn reader(dir: &tempfile::TempDir, body: &str) -> PathBuf {
+        let path = dir.path().join("reader.sh");
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        path
+    }
+
+    #[test]
+    fn only_item_not_found_allows_the_file_fallback() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(read_with(&reader(&dir, "exit 44")).unwrap().is_none());
+        for code in [1, 36, 128] {
+            let error = read_with(&reader(&dir, &format!("exit {code}"))).unwrap_err();
+            assert_eq!(error.code(), "authentication_required");
+        }
+    }
+
+    #[test]
+    fn a_stored_credential_is_returned_without_being_echoed_on_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let raw = read_with(&reader(&dir, "printf '%s' dummy-keychain-payload"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(&raw[..], b"dummy-keychain-payload");
+        let failing = reader(&dir, "printf '%s' dummy-keychain-payload; exit 1");
+        assert!(!read_with(&failing)
+            .unwrap_err()
+            .to_string()
+            .contains("dummy-keychain-payload"));
+    }
+
+    #[test]
+    fn an_oversized_credential_and_a_missing_reader_are_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let big = reader(&dir, "head -c 1100000 /dev/zero | tr '\\0' a; exit 0");
+        assert!(read_with(&big).unwrap_err().to_string().contains("1 MiB"));
+        assert!(read_with(&dir.path().join("absent")).is_err());
+    }
+}

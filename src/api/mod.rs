@@ -96,12 +96,19 @@ impl ApiClient {
         headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         headers.insert("X-Frame-CP", HeaderValue::from_static("go"));
         let builder = || {
-            Client::builder()
+            let builder = Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
                 .timeout(Duration::from_secs(60))
                 .connect_timeout(Duration::from_secs(15))
                 .https_only(https_only)
-                .user_agent(concat!("artifact-cli/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("artifact-cli/", env!("CARGO_PKG_VERSION")));
+            // Only the loopback test client (https_only is false) skips system
+            // proxy detection, so a local proxy cannot intercept test traffic.
+            if https_only {
+                builder
+            } else {
+                builder.no_proxy()
+            }
         };
         let control = builder()
             .default_headers(headers)
