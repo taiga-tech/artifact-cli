@@ -26,6 +26,11 @@
 | `6`        | サービスが一時的に拒否した、または上限に達したと応答した     | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit`                                                                    |
 
 - `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback`・`file replace`・`file patch` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
+- 結果を確認できない2xx応答：サービスが2xxを返しても、本文から反映の有無を判断できない書き込みは、`unexpected_response`（終了コード1）ではなく `outcome_unknown`（終了コード5）にします。対象は次のとおりです。確認先は `hint` に出ます。どれも同じコマンドをそのまま再実行せず、確認してから必要なときだけやり直します。
+  - `rename`：応答に新しいバージョンがない。`history` と `info` で確かめます。
+  - `db set`・`db update`・`db edit`：応答に数値の `version` がない。`db get` で確かめます。`db delete` は、応答が JSON オブジェクトであることだけを確かめます（削除の応答の形は実機で確認していません）。
+  - `db batch`：`results` がない、操作の数と合わない、または削除以外の操作に `version` がない。`db get` で各文書を確かめます。
+  - `assets upload`：応答に有効なアセットIDがない。`assets copy`：コピーした数と応答の数が合わない、または有効なIDがない。`assets delete`：`deleted: true` がない。`assets list` で確かめます。
 - 終了コード6のエラー：サービスが `Retry-After` を返した場合は `retry_after_seconds` を、`plan_limit` の場合は上限の種類を `limit` に出力します。CLIは自動で再試行しません。deploy・共有設定の変更・削除・名前変更・ピン留めといった書き込みの503は、反映されたかを判断できないため、終了コード6ではなく `outcome_unknown` として扱います。
 - `type_file_locked`：型が管理するファイルを変更しようとしてサービスに拒否されました。Artifact自身のファイルだけを変更してください。
 - `capability_not_declared`：その操作に必要な機能（例：`profiles` には `user`、`assets` には `assets`）を、公開中のバージョンが宣言していません。`push --capability` で宣言してから再実行します。
@@ -492,7 +497,7 @@ artifact assets delete "$ARTIFACT_ID" "$ASSET_ID" --yes
 - `copy`：別のArtifactから1〜10件をコピーします。コピーしたデータには新しいIDが付きます。
 - `delete`：データを完全に削除します。`--yes` が必要です。途中で失敗した場合は、`ok: false` とそれまでの結果を返します。
 
-追加・コピー・削除の結果が分からないとき（`outcome_unknown`）は、送り直さずに `assets list` で確かめます。追加をそのまま送り直すと、同じデータが二重に登録されることがあります。
+追加・コピー・削除の結果が分からないとき（`outcome_unknown`）は、送り直さずに `assets list` で確かめます。追加をそのまま送り直すと、同じデータが二重に登録されることがあります。サービスが2xxを返しても応答が不完全で、追加・コピー・削除の結果を確かめられないときも、同じ扱いです。
 
 ## DB
 
@@ -548,7 +553,7 @@ CLIは、書き込みに `requireVersion: true` を付けて送ります。そ�
   - 結果は、各書き込みの `version` を並べた `results` です。
 - `--as-level view|interact|admin`：指定した権限で操作します。ページのアクセス規則で、その権限の閲覧者が何をできるかを確かめるのに使います。権限を上げることはできません。拒否された操作は `not_found` になります。
 
-書き込みの結果が分からないとき（`outcome_unknown`）は、送り直さずに `db get` で確かめます。
+書き込みの結果が分からないとき（`outcome_unknown`）は、送り直さずに `db get` で確かめます。2xxでも応答にバージョンがない（`batch` は結果の数が合わない）ときも同じです。
 
 ## 表示と削除
 
@@ -565,6 +570,6 @@ artifact unpin "$ARTIFACT_ID"
 
 `rename` はタイトルを変更します。サービスはこれを新しいバージョンとして記録するので、結果の `version` が新しいバージョンになります。それより前にpullしたディレクトリからpushすると `version_conflict` になるため、新しいディレクトリへpullし直します。`pin` / `unpin` はclaude.aiのサイドバーへのピン留めを切り替えます。
 
-`delete`、`rename`、`pin` / `unpin`、`share` の変更で通信断や5xxが起きたときは、変更が反映されたか分からないため `outcome_unknown`（終了コード5）を返します。この場合は `info`・`share`・`list` で状態を確かめてから、必要なら実行し直します。
+`delete`、`rename`、`pin` / `unpin`、`share` の変更で通信断や5xxが起きたときは（`rename` は2xxでも新しいバージョンが応答にないときも）、変更が反映されたか分からないため `outcome_unknown`（終了コード5）を返します。この場合は `info`・`share`・`list` で状態を確かめてから、必要なら実行し直します。
 
 `delete` は明示したIDまたはURLと `--yes` の両方を要求します。CLIは省略したIDを設定から補いません。CLIはローカルのHTMLや設定ファイルを削除しません。

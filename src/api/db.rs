@@ -67,24 +67,26 @@ impl ApiClient {
             body["requireVersion"] = json!(true);
         }
         let write = !matches!(verb, "whoami" | "get" | "list" | "query");
-        self.request(
-            Method::POST,
-            "/api/frame/db/agent",
-            Some(&body),
-            HeaderMap::new(),
-        )
-        .await
-        .map_err(|error| match error {
-            Error::Conflict => Error::DocumentConflict,
-            other if write => match uncertain_write(other) {
-                Error::OutcomeUnknown { .. } => Error::OutcomeUnknown {
-                    attempt_id: None,
-                    retry: Retry::CheckDocument,
+        let raw = self
+            .request(
+                Method::POST,
+                "/api/frame/db/agent",
+                Some(&body),
+                HeaderMap::new(),
+            )
+            .await
+            .map_err(|error| match error {
+                Error::Conflict => Error::DocumentConflict,
+                other if write => match uncertain_write(other) {
+                    Error::OutcomeUnknown { .. } => unknown_document(),
+                    other => other,
                 },
                 other => other,
-            },
-            other => other,
-        })
+            })?;
+        if write && !write_result_complete(verb, &body["args"], &raw) {
+            return Err(unknown_document());
+        }
+        Ok(raw)
     }
 
     /// The caller's person ID, as in `data/users/<id>`.
@@ -121,4 +123,38 @@ pub fn write_view(raw: &Value) -> Value {
         })
         .unwrap_or_default();
     json!({"version": raw.get("version").and_then(Value::as_u64), "usage": usage})
+}
+
+fn unknown_document() -> Error {
+    Error::OutcomeUnknown {
+        attempt_id: None,
+        retry: Retry::CheckDocument,
+    }
+}
+
+/// Whether a 2xx write answer proves what was applied. `set`, `update` and
+/// `str_replace` answer with the new version; a batch answers one entry per
+/// operation, with a version for every operation except a delete. A plain
+/// `delete` is not checked beyond the answer being an object: its answer
+/// shape has not been confirmed against the live service.
+fn write_result_complete(verb: &str, args: &Value, raw: &Value) -> bool {
+    let has_version = |entry: &Value| entry.get("version").is_some_and(Value::is_u64);
+    match verb {
+        "set" | "update" | "str_replace" => has_version(raw),
+        "batch" => {
+            let (Some(ops), Some(results)) = (
+                args.get("ops").and_then(Value::as_array),
+                raw.get("results").and_then(Value::as_array),
+            ) else {
+                return false;
+            };
+            ops.len() == results.len()
+                && ops.iter().zip(results).all(|(op, result)| {
+                    result.is_object()
+                        && (op.get("op").and_then(Value::as_str) == Some("delete")
+                            || has_version(result))
+                })
+        }
+        _ => raw.is_object(),
+    }
 }

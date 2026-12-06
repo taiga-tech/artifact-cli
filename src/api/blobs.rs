@@ -27,6 +27,14 @@ pub fn validate_asset_id(id: &str) -> Result<()> {
     Ok(())
 }
 
+/// A 2xx answer that does not show what the write did.
+fn unknown_asset() -> Error {
+    Error::OutcomeUnknown {
+        attempt_id: None,
+        retry: Retry::CheckAssets,
+    }
+}
+
 fn asset_write(error: Error) -> Error {
     match uncertain_write(error) {
         Error::OutcomeUnknown { .. } => Error::OutcomeUnknown {
@@ -108,11 +116,7 @@ impl ApiClient {
             )
             .await
             .map_err(asset_write)?;
-        let mut asset = asset_view(&raw).ok_or_else(|| {
-            Error::Protocol(
-                "Upload response was incomplete; run assets list before retrying".into(),
-            )
-        })?;
+        let mut asset = asset_view(&raw).ok_or_else(unknown_asset)?;
         let matches = asset["sha256"]
             .as_str()
             .is_some_and(|sha| sha.eq_ignore_ascii_case(&sent));
@@ -139,7 +143,11 @@ impl ApiClient {
             )
             .await
             .map_err(asset_write)?;
-        Ok(raw.get("deleted").and_then(Value::as_bool).unwrap_or(false))
+        // Anything but an explicit `true` cannot show the asset is gone.
+        match raw.get("deleted").and_then(Value::as_bool) {
+            Some(true) => Ok(true),
+            _ => Err(unknown_asset()),
+        }
     }
 
     /// Copy 1–10 assets from another artifact. Each copy gets a new id.
@@ -166,11 +174,13 @@ impl ApiClient {
             )
             .await
             .map_err(asset_write)?;
-        let copied: Vec<Value> = raw
+        let entries = raw
             .get("assets")
             .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
+            .filter(|entries| entries.len() == assets.len())
+            .ok_or_else(unknown_asset)?;
+        let copied: Vec<Value> = entries
+            .iter()
             .filter_map(|entry| {
                 let mut asset = asset_view(entry)?;
                 if let Some(source) = entry
@@ -183,6 +193,10 @@ impl ApiClient {
                 Some(asset)
             })
             .collect();
+        // An entry without a valid new asset id would hide a copy that landed.
+        if copied.len() != assets.len() {
+            return Err(unknown_asset());
+        }
         Ok(json!({"artifact_id": id, "from": from, "copied": copied}))
     }
 
