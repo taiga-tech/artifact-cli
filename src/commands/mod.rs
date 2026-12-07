@@ -1,6 +1,6 @@
+mod artifact_type;
 mod assets;
 mod comments;
-mod create_type;
 mod db;
 mod declare;
 mod file_cmd;
@@ -15,8 +15,6 @@ mod publish;
 mod read;
 mod stage;
 mod sync;
-#[cfg(test)]
-mod tests_create_type;
 #[cfg(test)]
 mod tests_declare;
 #[cfg(test)]
@@ -42,7 +40,6 @@ mod tests_typed;
 #[cfg(test)]
 mod tests_typed_pull;
 mod typed;
-mod types_cmd;
 mod watch;
 
 use crate::api::ApiClient;
@@ -91,19 +88,19 @@ pub async fn run(cli: Cli) -> Result<Value> {
             source,
             title,
         } => local::init(&target, &source, title),
-        Command::Types { query, action } => types_cmd::run(&context, query, action).await,
+        Command::Types { query, action } => artifact_type::run(&context, query, action).await,
         Command::Contract {
             version,
             prompt,
             defs,
-        } => types_cmd::contract(&context, &version, prompt, defs).await,
+        } => artifact_type::contract(&context, &version, prompt, defs).await,
         Command::Create {
             artifact_type: Some(type_input),
             output: Some(output),
             title,
             dry_run,
             ..
-        } => create_type::create(&context, &type_input, title, &output, dry_run).await,
+        } => artifact_type::create::create(&context, &type_input, title, &output, dry_run).await,
         Command::Create {
             source,
             title,
