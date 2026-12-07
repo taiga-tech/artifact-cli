@@ -2,11 +2,11 @@ mod artifact_type;
 mod assets;
 mod comments;
 mod db;
+mod doctor;
 mod file;
 mod label;
 mod local;
 mod manage;
-mod read;
 mod stage;
 mod sync;
 
@@ -43,7 +43,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
         test_base: None,
     };
     match cli.command {
-        Command::Doctor { online } => read::doctor(&context, online).await,
+        Command::Doctor { online } => doctor::doctor(&context, online).await,
         Command::List {
             limit,
             scope,
@@ -84,7 +84,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
             target,
             output,
             version,
-        } => read::pull(&context, &target, &output, version.as_deref()).await,
+        } => sync::pull::pull(&context, &target, &output, version.as_deref()).await,
         Command::Push {
             artifact,
             source,
@@ -167,7 +167,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
         Command::Delete {
             target: input,
             yes: _,
-        } => read::delete(&context, &input).await,
+        } => manage::delete(&context, &input).await,
         Command::Watch {
             interval_ms,
             debounce_ms,

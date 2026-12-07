@@ -1,4 +1,4 @@
-use crate::commands::{read, sync::publish, Context};
+use crate::commands::{sync::publish, sync::pull, Context};
 use crate::{
     config::{Project, State},
     error::Error,
@@ -238,7 +238,7 @@ async fn pull_commits_original_files_configuration_and_baseline_together() {
         .expect(1)
         .mount(&server)
         .await;
-    let result = read::pull(&context(&server), ID, &destination, None)
+    let result = pull::pull(&context(&server), ID, &destination, None)
         .await
         .unwrap();
     assert_eq!(result["version"], "v1");
