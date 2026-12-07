@@ -114,21 +114,23 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 
 ## `src/api/` の分野別の配置
 
-| ファイル                          | 担当                                                           |
-| --------------------------------- | -------------------------------------------------------------- |
-| `mod.rs`                          | `ApiClient`、接続先の固定、ヘッダー、IDとバージョンの検証      |
-| `response.rs`                     | エラー応答の分類（`Retry-After` と機械可読なコードだけを読む） |
-| `limits.rs`                       | 送受信サイズの上限                                             |
-| `deploy.rs`                       | deployと `Attempt`（`attempt_id`・`resend`）                   |
-| `control.rs`                      | ページ送りのない一覧、詳細、履歴、削除                         |
-| `sharing.rs`、`sharing_change.rs` | 共有設定の取得・変更、メンバー変更の計算                       |
-| `artifacts.rs`                    | ページ送り付きの一覧、アクセス状態、名前変更、ピン留め         |
-| `contract.rs`                     | 実行環境の仕様、説明文、型定義                                 |
-| `comments.rs`                     | コメントスレッド、返信、解決、プロフィール                     |
-| `blobs.rs`                        | アップロード済みデータの一覧・追加・取得・削除・コピー         |
-| `db.rs`                           | DBの呼び出し、パスの検証、文書の出力                           |
-| `types.rs`、`snapshot.rs`         | 型の一覧・作成・詳細・ファイル・インスタンス、ファイル取得     |
-| `files_read.rs`                   | 1つの版のファイル一覧と単一ファイルの読み取り                  |
-| `staging.rs`                      | prepare・upload・コピー（応答の検証を含む）                    |
+| ファイル                    | 担当                                                           |
+| --------------------------- | -------------------------------------------------------------- |
+| `mod.rs`                    | `ApiClient`、接続先の固定、ヘッダー                            |
+| `response.rs`               | エラー応答の分類（`Retry-After` と機械可読なコードだけを読む） |
+| `limits.rs`                 | 送受信サイズの上限                                             |
+| `models.rs`                 | Artifactの詳細、deployの結果、取得内容の型                     |
+| `catalog/control.rs`        | ページ送りのない一覧、詳細、履歴、削除                         |
+| `catalog/gallery.rs`        | ページ送り付きの一覧、アクセス状態、名前変更、ピン留め         |
+| `publish/deploy.rs`         | deployと `Attempt`（`attempt_id`・`resend`）                   |
+| `publish/staging.rs`        | prepare・upload・コピー（応答の検証を含む）                    |
+| `content/snapshot.rs`       | 版のファイル一式の取得と検証                                   |
+| `content/files.rs`          | 1つの版のファイル一覧と単一ファイルの読み取り                  |
+| `sharing/`                  | 共有設定の取得・変更、メンバー変更の計算（`change.rs`）        |
+| `artifact_type/mod.rs`      | 型の一覧・作成・詳細・ファイル・インスタンス                   |
+| `artifact_type/contract.rs` | 実行環境の仕様、説明文、型定義                                 |
+| `comments/`                 | コメントスレッド、返信、解決、プロフィール                     |
+| `assets/`                   | アップロード済みデータの一覧・追加・取得・削除・コピー         |
+| `db/`                       | DBの呼び出し、パスの検証、文書の出力                           |
 
-ファイルは約300行を目安にします。応答の型はAPIごとに定義し、DBの文書など中身を決められないデータだけをJSONのまま扱います。
+IDとバージョンの検証は `src/id.rs` にあります。ファイルは約300行を目安にします。応答の型はAPIごとに定義し、DBの文書など中身を決められないデータだけをJSONのまま扱います。
