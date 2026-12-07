@@ -3,7 +3,7 @@ use super::db_cmd::run;
 use super::db_input::parse_idem;
 use super::Context;
 use crate::cli::DbAction;
-use crate::cli_actions::{DbScope, RequiredCondition};
+use crate::cli::{DbScope, RequiredCondition};
 use crate::error::Error;
 use serde_json::{json, Value};
 use wiremock::{
