@@ -9,7 +9,7 @@ use std::collections::HashSet;
 const MAX_PAGES: usize = 100;
 
 #[allow(clippy::too_many_arguments)]
-pub(super) async fn list(
+pub(in crate::commands) async fn list(
     context: &Context,
     input: &str,
     level: Option<&str>,
@@ -85,7 +85,7 @@ pub(super) async fn list(
 }
 
 /// `collection/doc`, with `data/users/me` resolved to the caller's ID.
-pub(super) async fn document_path(
+pub(in crate::commands) async fn document_path(
     client: &ApiClient,
     id: &str,
     collection: &str,
@@ -99,7 +99,7 @@ pub(super) async fn document_path(
 }
 
 /// Replace `me` in `data/users/me/...` with the caller's person ID.
-pub(super) async fn resolve_me(
+pub(in crate::commands) async fn resolve_me(
     client: &ApiClient,
     id: &str,
     path: &str,
