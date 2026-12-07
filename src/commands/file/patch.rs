@@ -4,9 +4,9 @@
 //! source version, and the writes then refer to both by `sha256`. The base of
 //! each write is the version the previous one returned.
 use crate::api::{ApiClient, Attempt};
-use crate::commands::file_cmd::identity;
-use crate::commands::file_copy::{plan as plan_copies, CopyRequest};
-use crate::commands::patch_payload::{
+use crate::commands::file::copy::{plan as plan_copies, CopyRequest};
+use crate::commands::file::identity;
+use crate::commands::file::payload::{
     body, change, chunks, copied_entries, reject_type_files, Entry, Identity,
 };
 use crate::commands::stage::stage;
@@ -18,7 +18,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 #[allow(clippy::too_many_arguments)]
-pub(super) async fn patch(
+pub(in crate::commands) async fn patch(
     context: &Context,
     target: &str,
     base_version: &str,

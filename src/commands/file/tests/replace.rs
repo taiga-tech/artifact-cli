@@ -1,6 +1,6 @@
 //! `file replace`: one text edit, based on the version it was read from.
-use crate::commands::file_cmd;
-use crate::commands::tests_file_cmd::{context, mount_deploy, posts, replace, serve};
+use crate::commands::file;
+use crate::commands::file::tests::cmd::{context, mount_deploy, posts, replace, serve};
 use crate::error::Error;
 use serde_json::json;
 use wiremock::{
@@ -12,7 +12,7 @@ use wiremock::{
 async fn replace_patches_one_file_against_the_version_it_read() {
     let server = serve("v1").await;
     mount_deploy(&server, "v2").await;
-    let result = file_cmd::run(
+    let result = file::run(
         &context(&server),
         replace("notes.txt", "one", "1", false, false),
     )
@@ -53,7 +53,7 @@ async fn replace_refuses_unsafe_edits_before_sending_anything() {
             "type file",
         ),
     ] {
-        let error = file_cmd::run(&context(&server), action).await.unwrap_err();
+        let error = file::run(&context(&server), action).await.unwrap_err();
         assert!(matches!(error, Error::Validation(_)), "{why}");
     }
     assert!(posts(&server).await.is_empty());
@@ -63,7 +63,7 @@ async fn replace_refuses_unsafe_edits_before_sending_anything() {
 async fn replace_all_and_dry_run() {
     let server = serve("v1").await;
     mount_deploy(&server, "v2").await;
-    let dry = file_cmd::run(
+    let dry = file::run(
         &context(&server),
         replace("notes.txt", "two", "2", true, true),
     )
@@ -72,7 +72,7 @@ async fn replace_all_and_dry_run() {
     assert_eq!(dry["replacements"], 2);
     assert_eq!(dry["remote_written"], false);
     assert!(posts(&server).await.is_empty());
-    file_cmd::run(
+    file::run(
         &context(&server),
         replace("notes.txt", "two", "2", true, false),
     )
@@ -92,7 +92,7 @@ async fn a_conflict_stops_the_edit_and_points_to_a_fresh_pull() {
         .respond_with(ResponseTemplate::new(409).set_body_json(json!({"error":"version_conflict"})))
         .mount(&server)
         .await;
-    let error = file_cmd::run(
+    let error = file::run(
         &context(&server),
         replace("notes.txt", "one", "1", false, false),
     )
@@ -108,7 +108,7 @@ async fn a_replace_all_that_would_exceed_18_mib_is_refused_before_building_it() 
     let server = serve("v1").await;
     mount_deploy(&server, "v2").await;
     let huge = "x".repeat(crate::files::MAX_STAGED_FILE_BYTES);
-    let error = file_cmd::run(
+    let error = file::run(
         &context(&server),
         replace("notes.txt", "two", &huge, true, false),
     )

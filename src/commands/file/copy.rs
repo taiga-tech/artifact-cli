@@ -11,7 +11,7 @@ use crate::id::artifact_id;
 use serde_json::{json, Value};
 
 /// What the user asked to copy, before anything is read.
-pub(super) struct CopyRequest {
+pub(in crate::commands) struct CopyRequest {
     source: String,
     version: Option<String>,
     /// `(source path, destination path)`.
@@ -66,7 +66,7 @@ impl CopyRequest {
 }
 
 /// A copy whose source version is fixed and whose files were found.
-pub(super) struct CopyPlan {
+pub(in crate::commands) struct CopyPlan {
     pub source: String,
     pub version: String,
     items: Vec<CopyItem>,
@@ -128,7 +128,10 @@ fn refused_type(content_type: &str) -> bool {
 }
 
 /// Fix the source version and check every file named. Reads only.
-pub(super) async fn plan(client: &ApiClient, request: &CopyRequest) -> Result<CopyPlan> {
+pub(in crate::commands) async fn plan(
+    client: &ApiClient,
+    request: &CopyRequest,
+) -> Result<CopyPlan> {
     let source = artifact_id(&request.source)?;
     let (metadata, listed) = client
         .list_files(&source, request.version.as_deref())

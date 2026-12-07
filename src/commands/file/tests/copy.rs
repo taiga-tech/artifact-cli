@@ -1,7 +1,7 @@
 //! `file patch` with large content (staged) and with files copied from another artifact.
 use crate::cli::FileAction;
-use crate::commands::file_cmd;
-use crate::commands::tests_file_cmd::{context, mount_deploy, posts, serve, ID};
+use crate::commands::file;
+use crate::commands::file::tests::cmd::{context, mount_deploy, posts, serve, ID};
 use crate::error::Error;
 use serde_json::{json, Value};
 use std::fs;
@@ -86,7 +86,7 @@ async fn a_copy_fixes_the_source_version_and_the_deploy_refers_to_its_hash() {
     mount_source(&server).await;
     mount_copy_answer(&server, CHART).await;
     mount_deploy(&server, "v2").await;
-    let result = file_cmd::run(
+    let result = file::run(
         &context(&server),
         action(
             vec![],
@@ -144,7 +144,7 @@ async fn files_that_must_not_be_copied_are_refused_before_anything_is_sent() {
             "cannot be a copy destination",
         ),
     ] {
-        let error = file_cmd::run(
+        let error = file::run(
             &context(&server),
             action(vec![], Some(SRC), &[from], false, false),
         )
@@ -162,7 +162,7 @@ async fn a_copy_that_does_not_match_the_source_listing_stops_before_the_deploy()
     mount_source(&server).await;
     mount_copy_answer(&server, &"b".repeat(64)).await;
     mount_deploy(&server, "v2").await;
-    let error = file_cmd::run(
+    let error = file::run(
         &context(&server),
         action(
             vec![],
@@ -182,7 +182,7 @@ async fn a_copy_that_does_not_match_the_source_listing_stops_before_the_deploy()
 async fn a_copy_dry_run_reads_the_source_and_sends_nothing() {
     let server = serve("v1").await;
     mount_source(&server).await;
-    let result = file_cmd::run(
+    let result = file::run(
         &context(&server),
         action(
             vec![],
@@ -208,7 +208,7 @@ async fn copy_flags_must_go_together() {
         action(vec![], Some(SRC), &[], false, false),
     );
     for bad in [a, b] {
-        let error = file_cmd::run(&context(&server), bad).await.unwrap_err();
+        let error = file::run(&context(&server), bad).await.unwrap_err();
         assert!(matches!(error, Error::Validation(_)), "{error:?}");
     }
 }
@@ -236,7 +236,7 @@ async fn a_big_local_file_is_staged_and_the_write_refers_to_its_hash() {
     let local = dir.path().join("big.txt");
     fs::write(&local, &big).unwrap();
     let put = format!("data/big.txt={}", local.display());
-    let dry = file_cmd::run(
+    let dry = file::run(
         &context(&server),
         action(vec![put.clone()], None, &[], false, true),
     )
@@ -244,7 +244,7 @@ async fn a_big_local_file_is_staged_and_the_write_refers_to_its_hash() {
     .unwrap();
     assert_eq!(dry["route"], "staged");
     assert!(posts(&server).await.is_empty(), "a dry run stages nothing");
-    let result = file_cmd::run(
+    let result = file::run(
         &context(&server),
         action(vec![put], None, &[], false, false),
     )
