@@ -4,9 +4,10 @@
 //! name the same files. Copied content skips the checks a local file passes, so
 //! pages and XML documents are not copied, and every answer is compared with
 //! what the source's file list said before a deploy may refer to it.
-use crate::api::{artifact_id, ApiClient, Copied, CopyItem, FileInfo};
+use crate::api::{ApiClient, Copied, CopyItem, FileInfo};
 use crate::error::{Error, Result};
 use crate::files::validate_path;
+use crate::id::artifact_id;
 use serde_json::{json, Value};
 
 /// What the user asked to copy, before anything is read.

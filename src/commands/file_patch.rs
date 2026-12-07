@@ -10,9 +10,10 @@ use super::patch_payload::{
 };
 use super::stage::stage;
 use super::Context;
-use crate::api::{artifact_id, validate_version, ApiClient, Attempt};
+use crate::api::{ApiClient, Attempt};
 use crate::error::{Error, Result};
 use crate::files::read_local_file;
+use crate::id::{artifact_id, validate_version};
 use serde_json::{json, Value};
 use std::path::Path;
 

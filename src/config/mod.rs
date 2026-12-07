@@ -1,8 +1,8 @@
 mod state;
 pub use state::{compare_hashes, State};
 
-use crate::api::artifact_id;
 use crate::error::{Error, Result};
+use crate::id::artifact_id;
 use serde::{Deserialize, Serialize};
 use std::fs;
 #[cfg(not(windows))]

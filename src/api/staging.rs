@@ -7,8 +7,9 @@
 //! against what was sent before a deploy may rely on it.
 use super::limits::encode_request_within;
 use super::snapshot::valid_mime;
-use super::{artifact_id, ApiClient};
+use super::ApiClient;
 use crate::error::{Error, Result};
+use crate::id::artifact_id;
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;

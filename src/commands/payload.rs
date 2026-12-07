@@ -1,8 +1,8 @@
 //! Building and previewing deploy request bodies.
 use crate::api::StageFile;
-use crate::api::{artifact_id, validate_version};
 use crate::error::{Error, Result};
 use crate::files::{decoded_len, Bundle, MAX_BYTES, MAX_FILES};
+use crate::id::{artifact_id, validate_version};
 use serde_json::{json, Map, Value};
 
 /// The most one staged file may hold, in original bytes.

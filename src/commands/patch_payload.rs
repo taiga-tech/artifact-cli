@@ -4,9 +4,10 @@
 //! replaces a file, an entry with a `sha256` refers to content staged
 //! beforehand, and `null` deletes; every other file stays as it is.
 use super::payload::STAGE_FILE_MAX;
-use crate::api::{artifact_id, validate_version, Copied, StageFile};
+use crate::api::{Copied, StageFile};
 use crate::error::{Error, Result};
 use crate::files::{decoded_len, encode_files, validate_path, FileBytes, MAX_BYTES, MAX_FILES};
+use crate::id::{artifact_id, validate_version};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 

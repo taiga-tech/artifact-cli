@@ -1,6 +1,6 @@
 use super::Config;
-use crate::api::validate_version;
 use crate::error::{Error, Result};
+use crate::id::validate_version;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};

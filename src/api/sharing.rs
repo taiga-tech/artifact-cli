@@ -6,7 +6,8 @@ use reqwest::{
 use serde_json::{json, Value};
 
 use super::sharing_change::{applied, patch_body};
-use super::{artifact_id, uncertain_write, ApiClient, MemberChange};
+use super::{uncertain_write, ApiClient, MemberChange};
+use crate::id::artifact_id;
 
 impl ApiClient {
     pub async fn sharing(&self, id: &str) -> Result<Value> {
@@ -172,7 +173,7 @@ fn public_sharing(id: &str, value: &Value) -> Result<Value> {
         });
     Ok(json!({
         "artifact_id":id,
-        "artifact_url":super::artifact_url(id),
+        "artifact_url":crate::id::artifact_url(id),
         "share_mode":mode,
         "user_count":read_users(value)?.len(),
         "read_mode_frozen":value.get("readModeFrozen").and_then(Value::as_bool).unwrap_or(false),
