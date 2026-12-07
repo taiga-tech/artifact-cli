@@ -1,6 +1,6 @@
 //! Typed artifacts: pulling records which files belong to the type.
 use crate::commands::sync::pull;
-use crate::commands::sync::tests::typed::{
+use crate::commands::sync::tests::fixtures::typed::{
     context, detail, mount_detail, type_paths, ID, PAGE, README, RUNTIME,
 };
 use crate::config::Project;

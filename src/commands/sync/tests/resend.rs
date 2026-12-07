@@ -136,7 +136,9 @@ async fn invalid_or_dry_run_resends_send_nothing() {
 
 mod typed {
     use super::ATTEMPT;
-    use crate::commands::sync::tests::typed::{context, detail, ID, PAGE, README, RUNTIME};
+    use crate::commands::sync::tests::fixtures::typed::{
+        context, detail, ID, PAGE, README, RUNTIME,
+    };
     use crate::commands::{sync, sync::publish};
     use crate::{
         config::{Project, State},

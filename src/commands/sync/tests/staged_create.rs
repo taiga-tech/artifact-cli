@@ -1,6 +1,6 @@
 //! A staged create: the service reserves the ID before the deploy.
 use crate::commands::sync::publish;
-use crate::commands::sync::tests::staged::{
+use crate::commands::sync::tests::fixtures::staged::{
     big, context, mount_deploy, mount_prepare, mount_upload_echo, posts, sha, source, ID,
 };
 use crate::config::Project;
