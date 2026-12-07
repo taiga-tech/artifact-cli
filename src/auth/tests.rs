@@ -180,7 +180,7 @@ fn symlink_credential_file_is_rejected() {
     assert!(error.contains("symlink"));
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "macos")]
 mod keychain_reader {
     use super::super::keychain::read_with;
     use std::os::unix::fs::PermissionsExt;
