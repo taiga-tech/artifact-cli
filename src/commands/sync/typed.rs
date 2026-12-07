@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// them, and a replace upload keeps them, so only the artifact's own files are
 /// sent. A local copy that differs from the type's file is an error rather than
 /// a silent drop of the user's edit.
-pub(super) fn exclude_type_files(
+pub(in crate::commands) fn exclude_type_files(
     bundle: &Bundle,
     type_files: &BTreeMap<String, Option<String>>,
 ) -> Result<(Bundle, usize)> {

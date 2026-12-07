@@ -1,5 +1,5 @@
 //! The staged route: prepare, upload, then a deploy that refers to `sha256`.
-use crate::commands::{publish, Context};
+use crate::commands::{sync::publish, Context};
 use crate::{
     config::{Project, State},
     error::Error,
@@ -14,26 +14,26 @@ use wiremock::{
     Mock, MockServer, ResponseTemplate,
 };
 
-pub(super) const ID: &str = "11111111-1111-4111-8111-111111111111";
+pub(in crate::commands) const ID: &str = "11111111-1111-4111-8111-111111111111";
 const PAGE: &str = "<!doctype html><title>Big</title>";
 
-pub(super) fn context(server: &MockServer) -> Context {
+pub(in crate::commands) fn context(server: &MockServer) -> Context {
     Context {
         config_dir: None,
         test_base: Some(server.uri()),
     }
 }
 
-pub(super) fn sha(bytes: &[u8]) -> String {
+pub(in crate::commands) fn sha(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
 /// 17 MiB of text: more than one direct request can carry.
-pub(super) fn big() -> String {
+pub(in crate::commands) fn big() -> String {
     "x".repeat(17 * 1024 * 1024)
 }
 
-pub(super) fn source() -> TempDir {
+pub(in crate::commands) fn source() -> TempDir {
     let directory = tempfile::tempdir().unwrap();
     fs::write(directory.path().join("index.html"), PAGE).unwrap();
     fs::write(directory.path().join("big.txt"), big()).unwrap();
@@ -75,7 +75,7 @@ async fn mount_detail(server: &MockServer) {
         .await;
 }
 
-pub(super) async fn mount_prepare(server: &MockServer, missing: &[String]) {
+pub(in crate::commands) async fn mount_prepare(server: &MockServer, missing: &[String]) {
     Mock::given(method("POST"))
         .and(path("/api/frame/deploy/prepare"))
         .respond_with(
@@ -85,7 +85,7 @@ pub(super) async fn mount_prepare(server: &MockServer, missing: &[String]) {
         .await;
 }
 
-pub(super) async fn mount_upload_echo(server: &MockServer, hash: &str, size: usize) {
+pub(in crate::commands) async fn mount_upload_echo(server: &MockServer, hash: &str, size: usize) {
     Mock::given(method("POST"))
         .and(path("/api/frame/upload"))
         .respond_with(
@@ -96,7 +96,7 @@ pub(super) async fn mount_upload_echo(server: &MockServer, hash: &str, size: usi
         .await;
 }
 
-pub(super) async fn mount_deploy(server: &MockServer) {
+pub(in crate::commands) async fn mount_deploy(server: &MockServer) {
     Mock::given(method("POST"))
         .and(path("/api/frame/deploy/direct"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"slug":ID,"version":"v2"})))
@@ -105,7 +105,7 @@ pub(super) async fn mount_deploy(server: &MockServer) {
 }
 
 /// The bodies of the POSTs sent, in order, by path.
-pub(super) async fn posts(server: &MockServer) -> Vec<(String, Value)> {
+pub(in crate::commands) async fn posts(server: &MockServer) -> Vec<(String, Value)> {
     server
         .received_requests()
         .await

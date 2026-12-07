@@ -1,5 +1,5 @@
 //! Typed artifacts: files served from the artifact's type are never uploaded.
-use crate::commands::{publish, Context};
+use crate::commands::{sync::publish, Context};
 use crate::{
     config::{Project, State},
     error::Error,
@@ -14,24 +14,24 @@ use wiremock::{
     Mock, MockServer, ResponseTemplate,
 };
 
-pub(super) const ID: &str = "11111111-1111-4111-8111-111111111111";
-pub(super) const TYPE: &str = "22222222-2222-4222-8222-222222222222";
-pub(super) const PAGE: &str = "<!doctype html><title>Type page</title>";
-pub(super) const RUNTIME: &str = "console.log('type runtime');";
-pub(super) const README: &str = "# Own content\n";
+pub(in crate::commands) const ID: &str = "11111111-1111-4111-8111-111111111111";
+pub(in crate::commands) const TYPE: &str = "22222222-2222-4222-8222-222222222222";
+pub(in crate::commands) const PAGE: &str = "<!doctype html><title>Type page</title>";
+pub(in crate::commands) const RUNTIME: &str = "console.log('type runtime');";
+pub(in crate::commands) const README: &str = "# Own content\n";
 
 fn sha(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
-pub(super) fn context(server: &MockServer) -> Context {
+pub(in crate::commands) fn context(server: &MockServer) -> Context {
     Context {
         config_dir: None,
         test_base: Some(server.uri()),
     }
 }
 
-pub(super) fn type_paths() -> BTreeSet<String> {
+pub(in crate::commands) fn type_paths() -> BTreeSet<String> {
     BTreeSet::from(["index.html".into(), "artifact-type/app.js".into()])
 }
 
@@ -51,7 +51,7 @@ fn typed_source() -> TempDir {
     directory
 }
 
-pub(super) fn detail() -> Value {
+pub(in crate::commands) fn detail() -> Value {
     let src = json!({"slug":TYPE,"ver":"t1"});
     json!({"ver":"v1","live":"v1","title":"Typed","favicon":"*","assetToken":"asset-token","files":[
         {"path":"index.html","contentType":"text/html","size":PAGE.len(),"sha256":sha(PAGE),"src":src},
@@ -60,7 +60,7 @@ pub(super) fn detail() -> Value {
     ]})
 }
 
-pub(super) async fn mount_detail(server: &MockServer) {
+pub(in crate::commands) async fn mount_detail(server: &MockServer) {
     Mock::given(method("GET"))
         .and(path(format!("/api/frame/{ID}")))
         .respond_with(ResponseTemplate::new(200).set_body_json(detail()))

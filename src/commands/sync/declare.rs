@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 
 const MAX_CONFIG_BYTES: usize = 64 * 1024;
 
-pub(super) struct Declaration {
+pub(in crate::commands) struct Declaration {
     /// `Some(empty)` clears the declaration; `None` sends only a contract.
     capabilities: Option<Map<String, Value>>,
     contract: Option<String>,
@@ -17,7 +17,7 @@ pub(super) struct Declaration {
 
 impl Declaration {
     /// Validate the flags offline. `None` when no flag was given.
-    pub(super) fn parse(args: &DeclarationArgs) -> Result<Option<Self>> {
+    pub(in crate::commands) fn parse(args: &DeclarationArgs) -> Result<Option<Self>> {
         if args.capabilities.is_empty() && !args.clear_capabilities && args.contract.is_none() {
             return Ok(None);
         }
@@ -69,7 +69,7 @@ impl Declaration {
     }
 
     /// What a dry run would declare; the contract is not checked offline.
-    pub(super) fn preview(&self) -> Value {
+    pub(in crate::commands) fn preview(&self) -> Value {
         json!({
             "capabilities": self.capabilities.as_ref().map(|map| map.keys().collect::<Vec<_>>()),
             "contract": self.contract,
@@ -79,7 +79,7 @@ impl Declaration {
 
     /// Resolve the contract and check the names against it, then add the
     /// declaration to `body`. Returns a summary for the result.
-    pub(super) async fn apply(
+    pub(in crate::commands) async fn apply(
         &self,
         client: &ApiClient,
         artifact: Option<&str>,
