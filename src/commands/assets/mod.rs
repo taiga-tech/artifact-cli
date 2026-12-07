@@ -1,4 +1,6 @@
 //! `assets list|upload|get|delete|copy`.
+#[cfg(test)]
+mod tests;
 use crate::api::{validate_asset_id, MAX_ASSET_BYTES};
 use crate::cli::AssetAction;
 use crate::commands::{target, Context};
