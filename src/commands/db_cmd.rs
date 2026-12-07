@@ -7,7 +7,7 @@ use super::db_read::{document_path, list, resolve_me};
 use super::{target, Context};
 use crate::api::{document_view, validate_collection, validate_doc_id, write_view};
 use crate::cli::DbAction;
-use crate::cli_actions::RequiredCondition;
+use crate::cli::RequiredCondition;
 use crate::error::{Error, Result, Retry};
 use serde_json::{json, Value};
 

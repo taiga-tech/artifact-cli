@@ -1,7 +1,7 @@
 //! Reading the database: listings and path resolution (`data/users/me`).
 use super::{target, Context};
 use crate::api::{document_view, validate_collection, validate_doc_id, ApiClient};
-use crate::cli_actions::DbPaging;
+use crate::cli::DbPaging;
 use crate::error::{Error, Result};
 use serde_json::{json, Value};
 use std::collections::HashSet;
