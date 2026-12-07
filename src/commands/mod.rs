@@ -54,11 +54,12 @@ mod typed;
 mod types_cmd;
 mod watch;
 
-use crate::api::{artifact_id, ApiClient};
+use crate::api::ApiClient;
 use crate::auth::Credential;
 use crate::cli::{Cli, Command};
 use crate::config::Project;
 use crate::error::Result;
+use crate::id::artifact_id;
 use serde_json::Value;
 use std::path::PathBuf;
 

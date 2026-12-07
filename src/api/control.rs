@@ -2,7 +2,8 @@ use crate::error::{Error, Result};
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
 
-use super::{artifact_id, artifact_url, validate_version, ApiClient, ArtifactMetadata};
+use super::{ApiClient, ArtifactMetadata};
+use crate::id::{artifact_id, artifact_url, validate_version};
 
 impl ApiClient {
     pub async fn list(&self, limit: u32) -> Result<Value> {

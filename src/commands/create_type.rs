@@ -1,7 +1,8 @@
 //! `create --type`: create an artifact from an artifact type, then pull it.
 use super::{payload, read, Context};
-use crate::api::{artifact_id, ApiClient};
+use crate::api::ApiClient;
 use crate::error::{Error, Result};
+use crate::id::artifact_id;
 use serde_json::{json, Value};
 use std::path::Path;
 

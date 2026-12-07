@@ -7,7 +7,8 @@ use crate::error::{Error, Result, Retry};
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Map, Value};
 
-use super::{artifact_id, artifact_url, uncertain_write, ApiClient};
+use super::{uncertain_write, ApiClient};
+use crate::id::{artifact_id, artifact_url};
 
 /// Thread, comment and person IDs: short tokens, never paths.
 pub fn validate_ref(value: &str, what: &str) -> Result<()> {

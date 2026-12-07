@@ -6,7 +6,8 @@ use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 
-use super::{artifact_id, read_limited, uncertain_write, ApiClient};
+use super::{read_limited, uncertain_write, ApiClient};
+use crate::id::artifact_id;
 
 /// The largest asset the store accepts (SVG is smaller, checked by the caller).
 pub const MAX_ASSET_BYTES: usize = 20 * 1024 * 1024;

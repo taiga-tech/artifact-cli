@@ -1,9 +1,10 @@
 use super::Context;
-use crate::api::{artifact_id, ApiClient};
+use crate::api::ApiClient;
 use crate::auth::Credential;
 use crate::config::{Config, Project, State};
 use crate::error::{Error, Result};
 use crate::files::write_snapshot_with;
+use crate::id::artifact_id;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::Path;
@@ -87,7 +88,7 @@ pub(super) async fn pull(
         project.save_state(&state)
     })?;
     Ok(
-        json!({"artifact_id":id,"artifact_url":crate::api::artifact_url(&id),
+        json!({"artifact_id":id,"artifact_url":crate::id::artifact_url(&id),
         "version":snapshot.metadata.version,"files":snapshot.assets.len(),"bytes":snapshot.bytes,
         "type_files":type_file_count,
         "directory":std::fs::canonicalize(destination)?,"message":"Original files and synchronization metadata saved."}),

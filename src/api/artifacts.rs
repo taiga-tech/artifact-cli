@@ -4,7 +4,8 @@ use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
-use super::{artifact_id, artifact_url, uncertain_write, validate_version, ApiClient};
+use super::{uncertain_write, ApiClient};
+use crate::id::{artifact_id, artifact_url, validate_version};
 
 const PAGE_SIZE: u32 = 200;
 

@@ -3,7 +3,8 @@ use crate::error::{Error, Refusal, Result};
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
 
-use super::{artifact_id, artifact_url, validate_version, ApiClient, Deployment};
+use super::{ApiClient, Deployment};
+use crate::id::{artifact_id, artifact_url, validate_version};
 
 impl ApiClient {
     /// List the artifact types this account can create from.
