@@ -1,8 +1,8 @@
 //! `db` commands: input parsing, version conditions, `me` and paging.
 use crate::cli::DbAction;
 use crate::cli::{DbPaging, DbScope, OptionalCondition, RequiredCondition};
-use crate::commands::db_cmd::run;
-use crate::commands::db_input::{batch_ops, idem, parse_data, parse_order, parse_where};
+use crate::commands::db::input::{batch_ops, idem, parse_data, parse_order, parse_where};
+use crate::commands::db::run;
 use crate::commands::Context;
 use crate::error::Error;
 use serde_json::{json, Value};

@@ -1,9 +1,7 @@
 mod assets;
 mod comments;
 mod create_type;
-mod db_cmd;
-mod db_input;
-mod db_read;
+mod db;
 mod declare;
 mod file_cmd;
 mod file_copy;
@@ -19,10 +17,6 @@ mod stage;
 mod sync;
 #[cfg(test)]
 mod tests_create_type;
-#[cfg(test)]
-mod tests_db_cmd;
-#[cfg(test)]
-mod tests_db_idem;
 #[cfg(test)]
 mod tests_declare;
 #[cfg(test)]
@@ -174,7 +168,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
             };
             manage::share(&context, input.as_deref(), options).await
         }
-        Command::Db { action } => db_cmd::run(&context, action).await,
+        Command::Db { action } => db::run(&context, action).await,
         Command::Assets { action } => assets::run(&context, action).await,
         Command::Comments { action } => comments::run(&context, action).await,
         Command::Profiles { target: input, ids } => {
