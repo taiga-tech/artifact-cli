@@ -1,4 +1,4 @@
-use crate::commands::{publish, Context};
+use crate::commands::{sync::publish, Context};
 use crate::{
     config::{Project, State},
     error::Error,

@@ -1,8 +1,8 @@
 use crate::api::Attempt;
-use crate::commands::declare::Declaration;
-use crate::commands::payload::{plan, preview, record_saved};
 use crate::commands::stage::{stage, with_reserved};
-use crate::commands::typed::exclude_type_files;
+use crate::commands::sync::declare::Declaration;
+use crate::commands::sync::payload::{plan, preview, record_saved};
+use crate::commands::sync::typed::exclude_type_files;
 use crate::commands::Context;
 use crate::config::{Project, State};
 use crate::error::{Error, Result};
@@ -12,7 +12,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-pub(super) struct PushOptions {
+pub(in crate::commands) struct PushOptions {
     pub artifact: Option<String>,
     pub source: Option<PathBuf>,
     pub title: Option<String>,
@@ -25,7 +25,7 @@ pub(super) struct PushOptions {
     pub declaration: Option<Declaration>,
 }
 
-pub(super) async fn create(
+pub(in crate::commands) async fn create(
     context: &Context,
     source: &Path,
     title: Option<String>,
@@ -111,11 +111,11 @@ pub(super) async fn create(
     Ok(result)
 }
 
-pub(super) async fn push(context: &Context, options: PushOptions) -> Result<Value> {
+pub(in crate::commands) async fn push(context: &Context, options: PushOptions) -> Result<Value> {
     push_checked(context, options, None).await
 }
 
-pub(super) async fn push_checked(
+pub(in crate::commands) async fn push_checked(
     context: &Context,
     options: PushOptions,
     expected_hashes: Option<&std::collections::BTreeMap<String, String>>,
