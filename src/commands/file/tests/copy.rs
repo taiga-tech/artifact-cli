@@ -1,7 +1,7 @@
 //! `file patch` with large content (staged) and with files copied from another artifact.
 use crate::cli::FileAction;
 use crate::commands::file;
-use crate::commands::file::tests::cmd::{context, mount_deploy, posts, serve, ID};
+use crate::commands::file::tests::fixtures::{context, mount_deploy, posts, serve, ID};
 use crate::error::Error;
 use serde_json::{json, Value};
 use std::fs;
