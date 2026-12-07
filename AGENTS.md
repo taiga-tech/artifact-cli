@@ -14,6 +14,10 @@
 - Keep deployment source collection limited to prebuilt static files. Do not
   execute package scripts implicitly. Use pnpm when a sample requires Node.js.
 - Keep source files near 300 lines by separating responsibilities.
+- Keep the layers `cli` → `commands` → `api` / `files` / `config` / `auth`.
+  Group modules by domain in directories, not by file name prefixes or
+  suffixes. Put tests in the domain's `tests.rs` or `tests/`, and shared test
+  fixtures in `tests/fixtures`. HTTP requests belong in `src/api/`.
 - Never add real credentials, copied credential stores, environment dumps,
   signed asset URLs, or production API recordings to fixtures or documentation.
 - Preserve third-party license notices when adapting upstream behavior.
