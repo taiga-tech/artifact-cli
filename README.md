@@ -236,7 +236,7 @@ mise run deny
 mise run release
 ```
 
-Markdown を整形するには `mise run format:md` を実行します。書き換えずに整形状態を確認するには `mise run format:md --check` を実行します。`mise run check` は Markdown の整形と Rust の検査をまとめて実行します。
+`mise run format` は Markdown と Rust をまとめて整形します。片方だけを整形するには `mise run format:md` または `mise run format:rust` を実行します。`mise run check` は整形状態の確認、静的検査、テストを実行し、ファイルを書き換えません。整形の確認で失敗した場合は `mise run format` を実行してください。
 
 テストは仮の認証情報とローカルHTTPサーバーを使います。テストは実際のClaudeアカウントを必要としません。GitHub ActionsはLinux、Intel Mac、Windowsで整形・静的検査・テストを実行する構成です。リリース処理はLinuxとMacのARM64も含みます。
 

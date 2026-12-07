@@ -1,6 +1,8 @@
 [tools]
 rust = "1.100.1"
 
+# Development
+
 [tasks.build]
 description = "Build the artifact executable"
 run = "cargo build --locked"
@@ -9,30 +11,39 @@ run = "cargo build --locked"
 description = "Run tests using dummy credentials and local HTTP fixtures"
 run = "cargo test --locked"
 
-[tasks.check]
-description = "Check formatting, lints and tests"
-depends = ["format:md", "format:rust:check", "lint", "test"]
+[tasks.lint]
+description = "Run Clippy on all Rust targets"
+run = "cargo clippy --locked --all-targets -- -D warnings"
+
+# Formatting
+
+[tasks.format]
+description = "Format Markdown and Rust files"
+depends = ["format:md", "format:rust"]
 
 [tasks."format:md"]
-description = "Format Markdown files (pass --check to check without writing)"
+description = "Format Markdown files"
 tools = { "aqua:oxc-project/oxc/oxfmt" = "0.80.0" }
 run = "oxfmt '**/*.{md,markdown}'"
+
+[tasks."format:md:check"]
+description = "Check Markdown formatting"
+tools = { "aqua:oxc-project/oxc/oxfmt" = "0.80.0" }
+run = "oxfmt --check '**/*.{md,markdown}'"
+
+[tasks."format:rust"]
+description = "Format Rust files"
+run = "cargo fmt --all"
 
 [tasks."format:rust:check"]
 description = "Check Rust formatting"
 run = "cargo fmt --all -- --check"
 
-[tasks.lint]
-description = "Run Clippy on all Rust targets"
-run = "cargo clippy --locked --all-targets -- -D warnings"
+# Checks
 
-[tasks.install]
-description = "Install artifact into the active Cargo bin directory"
-run = "cargo install --path . --locked"
-
-[tasks.release]
-description = "Build the release executable"
-run = "cargo build --release --locked"
+[tasks.check]
+description = "Check formatting, lints and tests without rewriting files"
+depends = ["format:md:check", "format:rust:check", "lint", "test"]
 
 [tasks.audit]
 description = "Check Cargo.lock against the RustSec advisory database"
@@ -43,3 +54,13 @@ run = "cargo audit"
 description = "Check dependency advisories, licenses and package sources"
 tools = { "cargo:cargo-deny" = "0.22.2" }
 run = "cargo deny check"
+
+# Distribution
+
+[tasks.release]
+description = "Build the release executable"
+run = "cargo build --release --locked"
+
+[tasks.install]
+description = "Install artifact into the active Cargo bin directory"
+run = "cargo install --path . --locked"

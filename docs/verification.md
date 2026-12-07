@@ -188,12 +188,12 @@ mise run release
 
 `mise run check` は `depends` で次のタスクを実行します。
 
-- `format:md` で Markdown を整形する
+- `format:md:check` で Markdown の整形状態を確認する
 - `format:rust:check` で `cargo fmt --all -- --check` を実行する
 - `lint` で `cargo clippy --locked --all-targets -- -D warnings` を実行する
 - `test` で `cargo test --locked` を実行する
 
-`mise run release` は `cargo build --release --locked` を実行します。`mise run audit` と `mise run deny` は固定バージョンの検査ツールを使います。検査結果は取得したRustSecデータベースに依存するため、利用者は実行時の出力も確認します。
+`mise run check` はファイルを書き換えません。整形するには `mise run format` を実行します。`mise run release` は `cargo build --release --locked` を実行します。`mise run audit` と `mise run deny` は固定バージョンの検査ツールを使います。検査結果は取得したRustSecデータベースに依存するため、利用者は実行時の出力も確認します。
 
 ## ローカルテストの対象
 
