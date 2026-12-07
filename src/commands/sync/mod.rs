@@ -3,6 +3,7 @@ pub(super) mod declare;
 mod diff;
 pub(super) mod payload;
 pub(super) mod publish;
+pub(super) mod pull;
 mod rollback;
 #[cfg(test)]
 mod tests;
