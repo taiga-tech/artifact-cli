@@ -1,6 +1,6 @@
 //! `file patch --split`: changes larger than one request.
-use crate::commands::file_cmd;
-use crate::commands::tests_file_cmd::{context, patch, posts, serve, ID};
+use crate::commands::file;
+use crate::commands::file::tests::cmd::{context, patch, posts, serve, ID};
 use serde_json::json;
 use std::fs;
 use wiremock::{
@@ -21,7 +21,7 @@ fn many(dir: &tempfile::TempDir, count: usize) -> Vec<String> {
 async fn a_change_over_256_files_needs_split_and_chains_the_versions() {
     let server = serve("v1").await;
     let dir = tempfile::tempdir().unwrap();
-    let error = file_cmd::run(
+    let error = file::run(
         &context(&server),
         patch("v1", many(&dir, 300), vec![], false, false),
     )
@@ -41,7 +41,7 @@ async fn a_change_over_256_files_needs_split_and_chains_the_versions() {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"slug":ID,"version":"v3"})))
         .mount(&server)
         .await;
-    let result = file_cmd::run(
+    let result = file::run(
         &context(&server),
         patch("v1", many(&dir, 300), vec![], true, false),
     )
@@ -74,7 +74,7 @@ async fn a_failure_part_way_reports_what_is_live_and_what_is_pending() {
         .mount(&server)
         .await;
     let dir = tempfile::tempdir().unwrap();
-    let error = file_cmd::run(
+    let error = file::run(
         &context(&server),
         patch("v1", many(&dir, 300), vec![], true, false),
     )
@@ -109,7 +109,7 @@ async fn the_middle_part_failing_leaves_two_parts_pending() {
         .mount(&server)
         .await;
     let dir = tempfile::tempdir().unwrap();
-    let error = file_cmd::run(
+    let error = file::run(
         &context(&server),
         patch("v1", many(&dir, 600), vec![], true, false),
     )
@@ -141,14 +141,14 @@ async fn a_bad_label_stops_a_split_change_before_the_first_part() {
     if let crate::cli::FileAction::Patch { label, .. } = &mut action {
         *label = Some("bad\nlabel".into());
     }
-    assert!(file_cmd::run(&context(&server), action).await.is_err());
+    assert!(file::run(&context(&server), action).await.is_err());
     assert!(posts(&server).await.is_empty());
 }
 
 #[tokio::test]
 async fn a_dry_run_reports_a_base_that_is_no_longer_live() {
     let server = serve("v1").await;
-    let dry = file_cmd::run(
+    let dry = file::run(
         &context(&server),
         patch("v1", vec![], vec!["notes.txt"], false, true),
     )
@@ -172,7 +172,7 @@ async fn a_dry_run_flags_a_base_when_another_version_is_live() {
         .with_priority(1)
         .mount(&server)
         .await;
-    let dry = file_cmd::run(
+    let dry = file::run(
         &context(&server),
         patch("v1", vec![], vec!["notes.txt"], false, true),
     )

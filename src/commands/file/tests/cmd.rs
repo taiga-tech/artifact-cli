@@ -1,6 +1,6 @@
 //! `file list|get|replace|patch` against a local HTTP fixture.
 use crate::cli::FileAction;
-use crate::commands::{file_cmd, Context};
+use crate::commands::{file, Context};
 use crate::error::Error;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -10,7 +10,7 @@ use wiremock::{
     Mock, MockServer, ResponseTemplate,
 };
 
-pub(super) const ID: &str = "11111111-1111-4111-8111-111111111111";
+pub(in crate::commands) const ID: &str = "11111111-1111-4111-8111-111111111111";
 const NOTES: &str = "one two two\n";
 const TYPE_JS: &str = "console.log('type');";
 
@@ -18,7 +18,7 @@ fn sha(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
-pub(super) fn context(server: &MockServer) -> Context {
+pub(in crate::commands) fn context(server: &MockServer) -> Context {
     Context {
         config_dir: None,
         test_base: Some(server.uri()),
@@ -34,7 +34,7 @@ fn detail(version: &str) -> Value {
     ]})
 }
 
-pub(super) async fn serve(version: &str) -> MockServer {
+pub(in crate::commands) async fn serve(version: &str) -> MockServer {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path(format!("/api/frame/{ID}")))
@@ -51,7 +51,7 @@ pub(super) async fn serve(version: &str) -> MockServer {
     server
 }
 
-pub(super) async fn mount_deploy(server: &MockServer, version: &str) {
+pub(in crate::commands) async fn mount_deploy(server: &MockServer, version: &str) {
     Mock::given(method("POST"))
         .and(path("/api/frame/deploy/direct"))
         .respond_with(
@@ -61,7 +61,7 @@ pub(super) async fn mount_deploy(server: &MockServer, version: &str) {
         .await;
 }
 
-pub(super) async fn posts(server: &MockServer) -> Vec<Value> {
+pub(in crate::commands) async fn posts(server: &MockServer) -> Vec<Value> {
     server
         .received_requests()
         .await
@@ -72,7 +72,13 @@ pub(super) async fn posts(server: &MockServer) -> Vec<Value> {
         .collect()
 }
 
-pub(super) fn replace(path: &str, old: &str, new: &str, all: bool, dry_run: bool) -> FileAction {
+pub(in crate::commands) fn replace(
+    path: &str,
+    old: &str,
+    new: &str,
+    all: bool,
+    dry_run: bool,
+) -> FileAction {
     FileAction::Replace {
         target: ID.into(),
         path: path.into(),
@@ -84,7 +90,7 @@ pub(super) fn replace(path: &str, old: &str, new: &str, all: bool, dry_run: bool
     }
 }
 
-pub(super) fn patch(
+pub(in crate::commands) fn patch(
     base: &str,
     put: Vec<String>,
     delete: Vec<&str>,
@@ -108,7 +114,7 @@ pub(super) fn patch(
 #[tokio::test]
 async fn list_marks_files_that_belong_to_the_type() {
     let server = serve("v1").await;
-    let result = file_cmd::run(
+    let result = file::run(
         &context(&server),
         FileAction::List {
             target: ID.into(),
@@ -135,7 +141,7 @@ async fn patch_sends_deletes_as_null_and_keeps_other_files_out_of_the_body() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(dir.path().join("extra.txt"), "extra").unwrap();
     let local = dir.path().join("extra.txt").display().to_string();
-    let result = file_cmd::run(
+    let result = file::run(
         &context(&server),
         patch(
             "v1",
@@ -160,7 +166,7 @@ async fn patch_rejects_type_files_index_deletion_and_dry_runs_offline_of_writes(
     let server = serve("v1").await;
     mount_deploy(&server, "v2").await;
     for delete in ["artifact-type/app.js", "index.html"] {
-        let error = file_cmd::run(
+        let error = file::run(
             &context(&server),
             patch("v1", vec![], vec![delete], false, false),
         )
@@ -168,7 +174,7 @@ async fn patch_rejects_type_files_index_deletion_and_dry_runs_offline_of_writes(
         .unwrap_err();
         assert!(matches!(error, Error::Validation(_)), "{delete}");
     }
-    let dry = file_cmd::run(
+    let dry = file::run(
         &context(&server),
         patch("v1", vec![], vec!["notes.txt"], false, true),
     )
@@ -186,7 +192,7 @@ async fn an_unknown_outcome_never_suggests_resending_a_full_push() {
         .respond_with(ResponseTemplate::new(503))
         .mount(&server)
         .await;
-    let error = file_cmd::run(
+    let error = file::run(
         &context(&server),
         replace("notes.txt", "one", "1", false, false),
     )
@@ -211,15 +217,15 @@ async fn get_writes_only_a_new_file_and_reports_the_version() {
         version: Some("v1".into()),
         output,
     };
-    let inline = file_cmd::run(&context(&server), get(None)).await.unwrap();
+    let inline = file::run(&context(&server), get(None)).await.unwrap();
     assert_eq!(inline["content"], NOTES);
     assert_eq!(inline["version"], "v1");
     assert_eq!(inline["sha256"], sha(NOTES));
-    file_cmd::run(&context(&server), get(Some(output.clone())))
+    file::run(&context(&server), get(Some(output.clone())))
         .await
         .unwrap();
     assert_eq!(fs::read_to_string(&output).unwrap(), NOTES);
-    let error = file_cmd::run(&context(&server), get(Some(output.clone())))
+    let error = file::run(&context(&server), get(Some(output.clone())))
         .await
         .unwrap_err();
     assert!(matches!(error, Error::Validation(_)));
@@ -227,9 +233,7 @@ async fn get_writes_only_a_new_file_and_reports_the_version() {
     {
         let link = dir.path().join("link.txt");
         std::os::unix::fs::symlink(&output, &link).unwrap();
-        assert!(file_cmd::run(&context(&server), get(Some(link)))
-            .await
-            .is_err());
+        assert!(file::run(&context(&server), get(Some(link))).await.is_err());
     }
 }
 
@@ -262,7 +266,7 @@ async fn type_files_are_rejected_even_when_the_details_omit_the_file_list() {
         .mount(&server)
         .await;
     mount_deploy(&server, "v2").await;
-    let replaced = file_cmd::run(
+    let replaced = file::run(
         &context(&server),
         replace("artifact-type/app.js", "type", "own", false, false),
     )
@@ -274,7 +278,7 @@ async fn type_files_are_rejected_even_when_the_details_omit_the_file_list() {
             .contains("belong to the artifact's type"),
         "{replaced:?}"
     );
-    let patched = file_cmd::run(
+    let patched = file::run(
         &context(&server),
         patch("v1", vec![], vec!["artifact-type/app.js"], false, false),
     )

@@ -14,13 +14,13 @@ use std::collections::BTreeSet;
 use crate::commands::label::validate_label;
 
 /// One path of a patch and its manifest value: content, a `sha256` reference, or `null`.
-pub(super) type Entry = (String, Value);
+pub(in crate::commands) type Entry = (String, Value);
 
 /// Room for the fields around the manifest (mode, slug, baseVersion, label).
 const ENVELOPE: usize = 256 * 1024;
 
 /// The entries of a change and the content to stage before sending them.
-pub(super) struct Change {
+pub(in crate::commands) struct Change {
     pub entries: Vec<Entry>,
     pub staged: Vec<StageFile>,
 }
@@ -46,7 +46,11 @@ fn entry_size(entry: &Entry) -> Result<usize> {
 /// size alone: inline while it fits one request, otherwise every file except
 /// `index.html` is staged and referenced by `sha256`. `other` holds the paths
 /// of files copied in, which only take part in the path checks here.
-pub(super) fn change(puts: &[FileBytes], deletes: &[String], other: &[String]) -> Result<Change> {
+pub(in crate::commands) fn change(
+    puts: &[FileBytes],
+    deletes: &[String],
+    other: &[String],
+) -> Result<Change> {
     if puts.is_empty() && deletes.is_empty() && other.is_empty() {
         return Err(Error::Validation(
             "Name at least one file to put, delete or copy.".into(),
@@ -122,7 +126,7 @@ pub(super) fn change(puts: &[FileBytes], deletes: &[String], other: &[String]) -
 }
 
 /// Entries that refer to files copied from another artifact.
-pub(super) fn copied_entries(copied: &[Copied]) -> Vec<Entry> {
+pub(in crate::commands) fn copied_entries(copied: &[Copied]) -> Vec<Entry> {
     copied
         .iter()
         .map(|file| {
@@ -137,7 +141,7 @@ pub(super) fn copied_entries(copied: &[Copied]) -> Vec<Entry> {
 /// Group entries into writes of at most `MAX_FILES`. Content is staged beforehand
 /// when it is large, so only the number of entries limits a write; more than one
 /// write needs `split`.
-pub(super) fn chunks(mut all: Vec<Entry>, split: bool) -> Result<Vec<Vec<Entry>>> {
+pub(in crate::commands) fn chunks(mut all: Vec<Entry>, split: bool) -> Result<Vec<Vec<Entry>>> {
     all.sort_by(|a, b| a.0.cmp(&b.0));
     let mut groups: Vec<Vec<Entry>> = Vec::new();
     for entry in all {
@@ -156,12 +160,12 @@ pub(super) fn chunks(mut all: Vec<Entry>, split: bool) -> Result<Vec<Vec<Entry>>
 }
 
 /// The artifact's title and favicon, sent unchanged so a patch never renames it.
-pub(super) struct Identity {
+pub(in crate::commands) struct Identity {
     pub title: String,
     pub favicon: String,
 }
 
-pub(super) fn body(
+pub(in crate::commands) fn body(
     id: &str,
     base: &str,
     identity: &Identity,
@@ -194,7 +198,7 @@ pub(super) fn body(
 }
 
 /// Reject changes to files the artifact's type owns; the service refuses them.
-pub(super) fn reject_type_files<'a>(
+pub(in crate::commands) fn reject_type_files<'a>(
     paths: impl IntoIterator<Item = &'a str>,
     type_files: &std::collections::BTreeMap<String, Option<String>>,
 ) -> Result<()> {
