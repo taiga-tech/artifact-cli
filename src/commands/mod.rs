@@ -2,34 +2,13 @@ mod artifact_type;
 mod assets;
 mod comments;
 mod db;
-mod declare;
 mod file;
 mod label;
 mod local;
 mod manage;
-mod payload;
-mod publish;
 mod read;
 mod stage;
 mod sync;
-#[cfg(test)]
-mod tests_declare;
-#[cfg(test)]
-mod tests_remote;
-#[cfg(test)]
-mod tests_remote_failure;
-#[cfg(test)]
-mod tests_resend;
-#[cfg(test)]
-mod tests_staged;
-#[cfg(test)]
-mod tests_staged_create;
-#[cfg(test)]
-mod tests_typed;
-#[cfg(test)]
-mod tests_typed_pull;
-mod typed;
-mod watch;
 
 use crate::api::ApiClient;
 use crate::auth::Credential;
@@ -98,8 +77,8 @@ pub async fn run(cli: Cli) -> Result<Value> {
             declaration,
             ..
         } => {
-            let declaration = declare::Declaration::parse(&declaration)?;
-            publish::create(&context, &source, title, label, dry_run, declaration).await
+            let declaration = sync::declare::Declaration::parse(&declaration)?;
+            sync::publish::create(&context, &source, title, label, dry_run, declaration).await
         }
         Command::Pull {
             target,
@@ -116,10 +95,10 @@ pub async fn run(cli: Cli) -> Result<Value> {
             resend_attempt,
             declaration,
         } => {
-            let declaration = declare::Declaration::parse(&declaration)?;
-            publish::push(
+            let declaration = sync::declare::Declaration::parse(&declaration)?;
+            sync::publish::push(
                 &context,
-                publish::PushOptions {
+                sync::publish::PushOptions {
                     artifact,
                     source,
                     title,
@@ -193,7 +172,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
             interval_ms,
             debounce_ms,
             once,
-        } => watch::watch(&context, interval_ms, debounce_ms, once, cli.json).await,
+        } => sync::watch::watch(&context, interval_ms, debounce_ms, once, cli.json).await,
     }
 }
 

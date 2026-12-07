@@ -13,7 +13,7 @@ const HEADROOM: usize = 256 * 1024;
 
 /// How a deploy reaches the service: the files inside the request, or
 /// staged first and referenced by `sha256`.
-pub(super) struct Plan {
+pub(in crate::commands) struct Plan {
     pub body: Value,
     pub staged: Vec<StageFile>,
 }
@@ -41,7 +41,7 @@ impl Plan {
 /// without contacting the service. The body goes direct while it fits
 /// `MAX_BYTES`; beyond that every file but `index.html` is staged. The page
 /// itself always stays in the request.
-pub(super) fn plan(
+pub(in crate::commands) fn plan(
     bundle: &Bundle,
     title: &str,
     favicon: &str,
@@ -135,7 +135,11 @@ fn unchecked(
     Ok((body, size))
 }
 
-pub(super) fn preview(bundle: &Bundle, body: &Value, operation: &str) -> Result<Value> {
+pub(in crate::commands) fn preview(
+    bundle: &Bundle,
+    body: &Value,
+    operation: &str,
+) -> Result<Value> {
     Ok(
         json!({"dry_run":true,"operation":operation,"artifact_id":body.get("slug"),"base_version":body.get("baseVersion"),
         "files":bundle.manifest.len(),"raw_bytes":bundle.raw_bytes,
@@ -144,7 +148,7 @@ pub(super) fn preview(bundle: &Bundle, body: &Value, operation: &str) -> Result<
     )
 }
 
-pub(super) fn record_saved(result: &mut Value, saved: Result<()>) {
+pub(in crate::commands) fn record_saved(result: &mut Value, saved: Result<()>) {
     result["local_state_saved"] = json!(saved.is_ok());
     if let Err(error) = saved {
         result["ok"] = json!(false);

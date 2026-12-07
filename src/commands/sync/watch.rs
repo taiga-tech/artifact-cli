@@ -1,11 +1,11 @@
-use crate::commands::{publish, Context};
+use crate::commands::{sync::publish, Context};
 use crate::config::Project;
 use crate::error::{Error, Result};
 use crate::files::collect;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-pub(super) async fn watch(
+pub(in crate::commands) async fn watch(
     context: &Context,
     interval_ms: u64,
     debounce_ms: u64,
