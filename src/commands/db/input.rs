@@ -9,12 +9,12 @@ use std::io::Read;
 const MAX_DATA_BYTES: usize = 1024 * 1024;
 
 /// A random idempotency token for `str_replace`: 16 bytes, base64url.
-pub(super) fn idem() -> String {
+pub(in crate::commands) fn idem() -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(uuid::Uuid::new_v4().as_bytes())
 }
 
 /// A `--idem` token given by the user: 16-64 URL-safe base64 characters.
-pub(super) fn parse_idem(token: &str) -> Result<String> {
+pub(in crate::commands) fn parse_idem(token: &str) -> Result<String> {
     if !(16..=64).contains(&token.len())
         || !token
             .bytes()
@@ -28,7 +28,7 @@ pub(super) fn parse_idem(token: &str) -> Result<String> {
 }
 
 /// Refuse two writes to one document, however its path was spelled.
-pub(super) fn reject_duplicate_paths(ops: &[Value]) -> Result<()> {
+pub(in crate::commands) fn reject_duplicate_paths(ops: &[Value]) -> Result<()> {
     let mut seen = HashSet::new();
     for (index, op) in ops.iter().enumerate() {
         let path = op["path"].as_str().unwrap_or_default();
@@ -43,7 +43,7 @@ pub(super) fn reject_duplicate_paths(ops: &[Value]) -> Result<()> {
 }
 
 /// `--where FIELD OP VALUE` triples. VALUE is JSON when it parses, else a string.
-pub(super) fn parse_where(raw: &[String]) -> Result<Vec<Value>> {
+pub(in crate::commands) fn parse_where(raw: &[String]) -> Result<Vec<Value>> {
     if !raw.len().is_multiple_of(3) {
         return Err(Error::Validation("--where takes FIELD OP VALUE".into()));
     }
@@ -75,7 +75,7 @@ pub(super) fn parse_where(raw: &[String]) -> Result<Vec<Value>> {
 }
 
 /// `FIELD` or `FIELD:asc|desc`.
-pub(super) fn parse_order(raw: &str) -> Result<Value> {
+pub(in crate::commands) fn parse_order(raw: &str) -> Result<Value> {
     let (field, direction) = match raw.rsplit_once(':') {
         Some((field, dir @ ("asc" | "desc"))) => (field, dir),
         _ => (raw, "asc"),
@@ -87,7 +87,7 @@ pub(super) fn parse_order(raw: &str) -> Result<Value> {
 }
 
 /// JSON from the argument, `-` (stdin) or `@FILE` (a regular file, not a symlink).
-pub(super) fn parse_data_any(arg: &str, mut stdin: impl Read) -> Result<Value> {
+pub(in crate::commands) fn parse_data_any(arg: &str, mut stdin: impl Read) -> Result<Value> {
     let text = if arg == "-" {
         let mut buffer = String::new();
         stdin
@@ -114,7 +114,7 @@ pub(super) fn parse_data_any(arg: &str, mut stdin: impl Read) -> Result<Value> {
 }
 
 /// Document data: a JSON object.
-pub(super) fn parse_data(arg: &str, stdin: impl Read) -> Result<Value> {
+pub(in crate::commands) fn parse_data(arg: &str, stdin: impl Read) -> Result<Value> {
     let value = parse_data_any(arg, stdin)?;
     if !value.is_object() {
         return Err(Error::Validation(
@@ -125,7 +125,7 @@ pub(super) fn parse_data(arg: &str, stdin: impl Read) -> Result<Value> {
 }
 
 /// Translate `[{op, collection, doc_id, data?, if_version?}]` to the service's ops.
-pub(super) fn batch_ops(raw: &Value, unconditional: bool) -> Result<Vec<Value>> {
+pub(in crate::commands) fn batch_ops(raw: &Value, unconditional: bool) -> Result<Vec<Value>> {
     let entries = raw
         .as_array()
         .filter(|e| (1..=50).contains(&e.len()))
