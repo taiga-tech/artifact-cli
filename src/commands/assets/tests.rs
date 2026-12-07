@@ -1,6 +1,6 @@
 //! `assets` commands: local file checks, partial uploads and safe downloads.
 use crate::cli::AssetAction;
-use crate::commands::assets_cmd::{check_file, content_type, run};
+use crate::commands::assets::{check_file, content_type, run};
 use crate::commands::Context;
 use serde_json::json;
 use sha2::{Digest, Sha256};
