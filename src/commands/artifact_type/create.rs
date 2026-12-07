@@ -1,7 +1,7 @@
 //! `create --type`: create an artifact from an artifact type, then pull it.
 use crate::api::ApiClient;
 use crate::commands::label::validate_label;
-use crate::commands::{read, Context};
+use crate::commands::{sync::pull, Context};
 use crate::error::{Error, Result};
 use crate::id::artifact_id;
 use serde_json::{json, Value};
@@ -67,7 +67,7 @@ pub(in crate::commands) async fn create(
     result["share_mode"] = json!("owner");
     result["shared"] = json!(false);
     result["sharing_verified"] = json!(true);
-    match read::pull(context, &deployed.artifact_id, output, None).await {
+    match pull::pull(context, &deployed.artifact_id, output, None).await {
         Ok(pulled) => {
             for key in ["directory", "files", "type_files"] {
                 result[key] = pulled[key].clone();

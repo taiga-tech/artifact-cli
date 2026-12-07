@@ -1,5 +1,3 @@
-use crate::api::ApiClient;
-use crate::auth::Credential;
 use crate::commands::Context;
 use crate::config::{Config, Project, State};
 use crate::error::{Error, Result};
@@ -9,25 +7,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
-pub(super) async fn doctor(context: &Context, online: bool) -> Result<Value> {
-    let credential = Credential::load(context.config_dir.as_deref())?;
-    let mut result = credential.summary();
-    result["cli_version"] = json!(env!("CARGO_PKG_VERSION"));
-    result["api_access_checked"] = json!(online);
-    if online {
-        ApiClient::new(credential.authorization_header()?)?
-            .list(1)
-            .await?;
-        result["server_verified"] = json!(true);
-        result["message"] =
-            json!("The Artifact API accepted the existing Claude Code access token.");
-    } else {
-        result["message"] = json!("Local credentials are available. Server access has not been checked; use --online to check it.");
-    }
-    Ok(result)
-}
-
-pub(super) async fn pull(
+pub(in crate::commands) async fn pull(
     context: &Context,
     input: &str,
     destination: &Path,
@@ -92,13 +72,5 @@ pub(super) async fn pull(
         "version":snapshot.metadata.version,"files":snapshot.assets.len(),"bytes":snapshot.bytes,
         "type_files":type_file_count,
         "directory":std::fs::canonicalize(destination)?,"message":"Original files and synchronization metadata saved."}),
-    )
-}
-
-pub(super) async fn delete(context: &Context, input: &str) -> Result<Value> {
-    let id = artifact_id(input)?;
-    context.client()?.delete(&id).await?;
-    Ok(
-        json!({"artifact_id":id,"deleted":true,"message":"Artifact deleted. Local project files were retained."}),
     )
 }

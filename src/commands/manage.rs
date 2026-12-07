@@ -1,8 +1,9 @@
-//! Listing, access state, sharing members, rename and pins.
+//! Listing, access state, sharing members, rename, pins and deletion.
 use crate::api::{Access, ListOptions, MemberChange, Scope};
 use crate::commands::label::validate_label;
 use crate::commands::{target, Context};
 use crate::error::Result;
+use crate::id::artifact_id;
 use serde_json::{json, Value};
 
 pub(super) async fn list(
@@ -75,4 +76,12 @@ pub(super) async fn rename(context: &Context, input: &str, title: &str) -> Resul
 pub(super) async fn pin(context: &Context, input: &str, pinned: bool) -> Result<Value> {
     let id = target(Some(input))?;
     context.client()?.set_pinned(&id, pinned).await
+}
+
+pub(super) async fn delete(context: &Context, input: &str) -> Result<Value> {
+    let id = artifact_id(input)?;
+    context.client()?.delete(&id).await?;
+    Ok(
+        json!({"artifact_id":id,"deleted":true,"message":"Artifact deleted. Local project files were retained."}),
+    )
 }

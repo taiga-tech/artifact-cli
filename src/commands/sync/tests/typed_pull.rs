@@ -1,5 +1,5 @@
 //! Typed artifacts: pulling records which files belong to the type.
-use crate::commands::read;
+use crate::commands::sync::pull;
 use crate::commands::sync::tests::typed::{
     context, detail, mount_detail, type_paths, ID, PAGE, README, RUNTIME,
 };
@@ -27,7 +27,7 @@ async fn pull_records_type_files_in_the_baseline() {
     }
     let directory = tempfile::tempdir().unwrap();
     let destination = directory.path().join("typed");
-    let result = read::pull(&context(&server), ID, &destination, None)
+    let result = pull::pull(&context(&server), ID, &destination, None)
         .await
         .unwrap();
     assert_eq!(result["files"], 3);
@@ -71,7 +71,7 @@ async fn pulling_an_old_version_records_type_files_from_the_live_version() {
     }
     let directory = tempfile::tempdir().unwrap();
     let destination = directory.path().join("old");
-    let result = read::pull(&context(&server), ID, &destination, Some("v0"))
+    let result = pull::pull(&context(&server), ID, &destination, Some("v0"))
         .await
         .unwrap();
     assert_eq!(result["type_files"], 2);
