@@ -1,60 +1,32 @@
 //! Frame protocol adapter. The production origins are fixed and redirects are disabled.
 
-mod artifacts;
-mod blobs;
+mod artifact_type;
+mod assets;
+mod catalog;
 mod comments;
-mod contract;
-mod control;
+mod content;
 mod db;
-mod deploy;
-mod files_read;
 mod limits;
 mod models;
+mod publish;
 mod response;
-pub(crate) use response::uncertain_write;
 mod sharing;
-mod sharing_change;
-mod snapshot;
-mod staging;
 #[cfg(test)]
-mod tests_sharing;
-#[cfg(test)]
-mod tests_sharing_change;
-mod types;
+mod tests;
 
-#[cfg(test)]
-mod tests_artifacts;
-#[cfg(test)]
-mod tests_blobs;
-#[cfg(test)]
-mod tests_comments;
-#[cfg(test)]
-mod tests_contract;
-#[cfg(test)]
-mod tests_control;
-#[cfg(test)]
-mod tests_db;
-#[cfg(test)]
-mod tests_deploy;
-#[cfg(test)]
-mod tests_incomplete;
-#[cfg(test)]
-mod tests_snapshot;
-#[cfg(test)]
-mod tests_types;
-
-pub use artifacts::{ListOptions, Scope};
-pub use blobs::{validate_asset_id, MAX_ASSET_BYTES};
+pub use artifact_type::contract::{validate_capability_name, validate_contract_version};
+pub use assets::{validate_asset_id, MAX_ASSET_BYTES};
+pub use catalog::gallery::{ListOptions, Scope};
 pub use comments::validate_ref;
-pub use contract::{validate_capability_name, validate_contract_version};
+pub use content::files::FileInfo;
 pub use db::{document_view, validate_collection, validate_doc_id, write_view};
-pub use deploy::Attempt;
-pub use files_read::FileInfo;
 pub use models::{ArtifactMetadata, Deployment, RemoteAsset, Snapshot};
-pub use sharing_change::{Access, MemberChange};
-pub use staging::{
+pub use publish::deploy::Attempt;
+pub use publish::staging::{
     validate_stage_files, Copied, CopyItem, Prepared, StageFile, UPLOAD_CHUNK, UPLOAD_REQUEST_MAX,
 };
+pub(crate) use response::uncertain_write;
+pub use sharing::change::{Access, MemberChange};
 
 use crate::error::{Error, Result};
 use limits::{encode_request, read_limited};
