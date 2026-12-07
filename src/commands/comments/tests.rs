@@ -1,6 +1,6 @@
 //! `comments` commands: filtering, reply guards and partial resolves.
 use crate::cli::CommentAction;
-use crate::commands::comments_cmd::{filter, reply_text, run};
+use crate::commands::comments::{filter, reply_text, run};
 use crate::commands::Context;
 use crate::error::Error;
 use serde_json::{json, Value};

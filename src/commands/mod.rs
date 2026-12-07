@@ -1,5 +1,5 @@
 mod assets;
-mod comments_cmd;
+mod comments;
 mod create_type;
 mod db_cmd;
 mod db_input;
@@ -17,8 +17,6 @@ mod publish;
 mod read;
 mod stage;
 mod sync;
-#[cfg(test)]
-mod tests_comments_cmd;
 #[cfg(test)]
 mod tests_create_type;
 #[cfg(test)]
@@ -178,7 +176,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
         }
         Command::Db { action } => db_cmd::run(&context, action).await,
         Command::Assets { action } => assets::run(&context, action).await,
-        Command::Comments { action } => comments_cmd::run(&context, action).await,
+        Command::Comments { action } => comments::run(&context, action).await,
         Command::Profiles { target: input, ids } => {
             let id = target(Some(&input))?;
             context.client()?.profiles(&id, &ids).await
