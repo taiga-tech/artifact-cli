@@ -69,7 +69,7 @@ RustSecデータベースの参照コミットは `ea5dfbd1213db9152043a034f2838
 3. `share <ID>` で、`users` と `commenters` に追加されたことを確かめる。
 4. `share <ID> --remove <UUID> --yes` を実行し、削除されたことを確かめる。
 5. 検証用Artifactを削除する。
-6. 手順3と4で、変更後の `viewers` と `commenters` の形を記録する。`--access view` で追加した人が `commenters` に残らないこと、`--access comment` で追加した人が `viewers` に残らないことを確かめられたら、`applied`（`src/api/sharing_change.rs`）が権限の種類も見るように直す。
+6. 手順3と4で、変更後の `viewers` と `commenters` の形を記録する。`--access view` で追加した人が `commenters` に残らないこと、`--access comment` で追加した人が `viewers` に残らないことを確かめられたら、`applied`（`src/api/sharing/change.rs`）が権限の種類も見るように直す。
 
 2026-12-06 時点の事後確認（`applied`）は、追加した人が `read.users` にいることと、削除した人がどの一覧にもいないことだけを見ます。`--access` の種類（`viewers` か `commenters` か）は見ません。協力者のアカウントUUIDがなく、変更後の読み出しの形を実機で確かめられないため、厳しくすると成功した変更を失敗と表示するおそれがあります。上の手順6を実施するまで、この確認は緩いままにします。
 
@@ -84,7 +84,7 @@ CLIの通常のコマンドだけで確かめられる項目と、できない�
 | 型が管理するファイルのコピー、HTML・XMLのコピー、`file patch` で型が管理するパスを指定したときの応答 | 未確認                           | CLIは、サービスに送る前に拒否する（`type_file_locked` など）。サービスの応答を見るには、CLIを通さない直接のリクエストが必要で、認証情報を扱うため行わない。確認するなら、拒否の判定を外した確認用ビルドで、型付きの検証用Artifactだけに送る |
 | 組織をまたぐコピー                                                                                   | 未確認                           | 別の組織のアカウントが必要。CLIは `cross_org_ok` を送らない                                                                                                                                                                                 |
 | 予約だけして使わなかったArtifact ID                                                                  | 未確認                           | 予約は、16 MiBを超える `create` のステージング経路でだけ起きる。途中で失敗させる再現（`upload` の直前で止める）に、通信を途中で止める環境が必要                                                                                             |
-| 通信障害による `outcome_unknown`                                                                     | 未確認（ダミー応答のテストのみ） | 通信を送信後に遮断できる環境が必要。テストは `tests_resend.rs` と `tests_incomplete.rs`                                                                                                                                                     |
+| 通信障害による `outcome_unknown`                                                                     | 未確認（ダミー応答のテストのみ） | 通信を送信後に遮断できる環境が必要。テストは `src/commands/sync/tests/resend.rs` と `src/api/tests/incomplete.rs`                                                                                                                           |
 
 ## 2026年12月2日：#4 型の詳細と実行環境の仕様
 
