@@ -1,7 +1,7 @@
 //! Listing, access state, sharing members, rename and pins.
-use super::payload::validate_label;
-use super::{target, Context};
 use crate::api::{Access, ListOptions, MemberChange, Scope};
+use crate::commands::label::validate_label;
+use crate::commands::{target, Context};
 use crate::error::Result;
 use serde_json::{json, Value};
 

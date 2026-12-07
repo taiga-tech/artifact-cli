@@ -1,13 +1,13 @@
 //! `db whoami|get|list|query|set|update|delete|edit|batch`.
-use super::db_input::{
-    batch_ops, idem, parse_data, parse_data_any, parse_idem, parse_order, parse_where,
-    reject_duplicate_paths,
-};
-use super::db_read::{document_path, list, resolve_me};
-use super::{target, Context};
 use crate::api::{document_view, validate_collection, validate_doc_id, write_view};
 use crate::cli::DbAction;
 use crate::cli::RequiredCondition;
+use crate::commands::db_input::{
+    batch_ops, idem, parse_data, parse_data_any, parse_idem, parse_order, parse_where,
+    reject_duplicate_paths,
+};
+use crate::commands::db_read::{document_path, list, resolve_me};
+use crate::commands::{target, Context};
 use crate::error::{Error, Result, Retry};
 use serde_json::{json, Value};
 

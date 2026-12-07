@@ -1,6 +1,6 @@
 //! `file patch --split`: changes larger than one request.
-use super::file_cmd;
-use super::tests_file_cmd::{context, patch, posts, serve, ID};
+use crate::commands::file_cmd;
+use crate::commands::tests_file_cmd::{context, patch, posts, serve, ID};
 use serde_json::json;
 use std::fs;
 use wiremock::{

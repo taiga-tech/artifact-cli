@@ -1,5 +1,5 @@
 //! Typed artifacts: files served from the artifact's type are never uploaded.
-use super::{publish, Context};
+use crate::commands::{publish, Context};
 use crate::{
     config::{Project, State},
     error::Error,

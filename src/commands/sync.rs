@@ -1,4 +1,4 @@
-use super::{local, payload, target, typed, Context};
+use crate::commands::{local, payload, target, typed, Context};
 use crate::config::{compare_hashes, Project};
 use crate::error::{Error, Result};
 use crate::files::{bundle_from_files, collect};
@@ -87,7 +87,7 @@ pub(super) async fn rollback(
         return Ok(result);
     }
     if !plan.staged.is_empty() {
-        super::stage::stage(&client, Some(&id), &plan.staged, &mut None).await?;
+        crate::commands::stage::stage(&client, Some(&id), &plan.staged, &mut None).await?;
     }
     // A rollback cannot be resent with `push --resend-attempt`, which would send
     // the local project files instead of the historical ones.

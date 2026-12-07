@@ -3,15 +3,15 @@
 //! A patch sends only the files that change. An entry with content adds or
 //! replaces a file, an entry with a `sha256` refers to content staged
 //! beforehand, and `null` deletes; every other file stays as it is.
-use super::payload::STAGE_FILE_MAX;
 use crate::api::{Copied, StageFile};
+use crate::commands::stage::STAGE_FILE_MAX;
 use crate::error::{Error, Result};
 use crate::files::{decoded_len, encode_files, validate_path, FileBytes, MAX_BYTES, MAX_FILES};
 use crate::id::{artifact_id, validate_version};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 
-use super::payload::validate_label;
+use crate::commands::label::validate_label;
 
 /// One path of a patch and its manifest value: content, a `sha256` reference, or `null`.
 pub(super) type Entry = (String, Value);

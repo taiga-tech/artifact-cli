@@ -1,5 +1,5 @@
 //! `create --type`: creation, privacy check and pull into a new directory.
-use super::{create_type, Context};
+use crate::commands::{create_type, Context};
 use crate::config::Project;
 use serde_json::json;
 use std::fs;

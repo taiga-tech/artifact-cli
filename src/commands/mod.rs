@@ -8,6 +8,7 @@ mod declare;
 mod file_cmd;
 mod file_copy;
 mod file_patch;
+mod label;
 mod local;
 mod manage;
 mod patch_payload;
