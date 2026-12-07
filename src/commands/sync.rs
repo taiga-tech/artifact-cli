@@ -1,8 +1,8 @@
 use super::{local, payload, target, typed, Context};
-use crate::api::validate_version;
 use crate::config::{compare_hashes, Project};
 use crate::error::{Error, Result};
 use crate::files::{bundle_from_files, collect};
+use crate::id::validate_version;
 use serde_json::{json, Value};
 
 pub(super) async fn diff(context: &Context, remote: bool) -> Result<Value> {

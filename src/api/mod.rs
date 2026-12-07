@@ -14,7 +14,6 @@ mod response;
 pub(crate) use response::uncertain_write;
 mod sharing;
 mod sharing_change;
-mod short_id;
 mod snapshot;
 mod staging;
 #[cfg(test)]
@@ -66,7 +65,6 @@ use reqwest::{
 use serde_json::Value;
 use std::time::Duration;
 use url::Url;
-use uuid::Uuid;
 
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
@@ -248,63 +246,4 @@ impl ApiClient {
         client.asset_base = Some(base);
         client
     }
-}
-
-/// Viewer URL for an artifact from any surface (Code, chat, Cowork, Design).
-pub fn artifact_url(id: &str) -> String {
-    format!("https://claude.ai/artifact/{id}")
-}
-
-pub fn artifact_id(input: &str) -> Result<String> {
-    let value = if let Ok(url) = Url::parse(input) {
-        if url.scheme() != "https"
-            || url.host_str() != Some("claude.ai")
-            || !url.username().is_empty()
-            || url.password().is_some()
-            || url.port().is_some()
-            || url.query().is_some()
-            || url.fragment().is_some()
-        {
-            return Err(Error::Validation(
-                "Expected an artifact ID or https://claude.ai/[code/]artifact/<ID>".into(),
-            ));
-        }
-        let path = url.path().trim_end_matches('/');
-        path.strip_prefix("/code/artifact/")
-            .or_else(|| path.strip_prefix("/artifact/"))
-            .ok_or_else(|| Error::Validation("Invalid Claude artifact URL".into()))?
-            .to_owned()
-    } else {
-        input.to_owned()
-    };
-    // Browser links use the short (Base58) form of the same UUID.
-    let value = short_id::decode(&value).unwrap_or(value);
-    if value.len() != 36
-        || ![8, 13, 18, 23]
-            .iter()
-            .all(|&i| value.as_bytes().get(i) == Some(&b'-'))
-    {
-        return Err(Error::Validation(
-            "Artifact ID must be a UUID or the short ID from an artifact URL".into(),
-        ));
-    }
-    Uuid::parse_str(&value)
-        .map(|id| id.hyphenated().to_string())
-        .map_err(|_| {
-            Error::Validation(
-                "Artifact ID must be a UUID or the short ID from an artifact URL".into(),
-            )
-        })
-}
-
-pub fn validate_version(version: &str) -> Result<()> {
-    if version.is_empty()
-        || version.len() > 128
-        || !version
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
-    {
-        return Err(Error::Validation("Invalid artifact version ID".into()));
-    }
-    Ok(())
 }

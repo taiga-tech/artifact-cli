@@ -9,7 +9,8 @@ use reqwest::{header::HeaderMap, Method};
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::{artifact_id, artifact_url, validate_version, ApiClient, Deployment};
+use super::{ApiClient, Deployment};
+use crate::id::{artifact_id, artifact_url, validate_version};
 
 /// One logical publish. Resending reuses the same ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

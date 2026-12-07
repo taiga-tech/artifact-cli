@@ -1,8 +1,9 @@
 //! `types` subcommands and `contract`.
 use super::{create_type, Context};
-use crate::api::{artifact_id, validate_capability_name, ApiClient};
+use crate::api::{validate_capability_name, ApiClient};
 use crate::cli::TypeAction;
 use crate::error::{Error, Result};
+use crate::id::artifact_id;
 use serde_json::{json, Map, Value};
 
 pub(super) async fn run(

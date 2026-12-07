@@ -1,7 +1,7 @@
-use crate::api::{artifact_id, artifact_url};
 use crate::config::{compare_hashes, Config, Project};
 use crate::error::{Error, Result};
 use crate::files::collect;
+use crate::id::{artifact_id, artifact_url};
 use serde_json::{json, Value};
 use std::path::Path;
 

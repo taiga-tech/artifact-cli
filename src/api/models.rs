@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use zeroize::Zeroizing;
 
-use super::validate_version;
+use crate::id::validate_version;
 
 // No Debug or Serialize implementation: raw metadata contains asset credentials.
 pub struct ArtifactMetadata {
@@ -26,7 +26,7 @@ impl ArtifactMetadata {
     pub fn to_public_json(&self) -> Value {
         json!({
             "artifact_id": self.id,
-            "artifact_url": super::artifact_url(&self.id),
+            "artifact_url": crate::id::artifact_url(&self.id),
             "version": self.version,
             "live": self.live,
             "title": self.title,

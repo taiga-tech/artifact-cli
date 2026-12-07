@@ -5,7 +5,8 @@ use crate::error::{Error, Result, Retry};
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Map, Value};
 
-use super::{artifact_id, uncertain_write, ApiClient};
+use super::{uncertain_write, ApiClient};
+use crate::id::artifact_id;
 
 const MAX_SEGMENTS: usize = 15;
 
