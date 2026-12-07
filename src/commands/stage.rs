@@ -3,6 +3,9 @@ use crate::api::{ApiClient, StageFile};
 use crate::error::{Error, Result};
 use std::collections::BTreeSet;
 
+/// The most one staged file may hold, in original bytes.
+pub(super) const STAGE_FILE_MAX: usize = crate::files::MAX_STAGED_FILE_BYTES;
+
 /// Make sure the service holds every file's content, and return the artifact's
 /// ID. `slug` is `None` for a new artifact, for which the service reserves an
 /// ID; `reserved` receives it as soon as it is known, so a caller can report

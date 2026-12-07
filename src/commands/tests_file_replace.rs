@@ -1,6 +1,6 @@
 //! `file replace`: one text edit, based on the version it was read from.
-use super::file_cmd;
-use super::tests_file_cmd::{context, mount_deploy, posts, replace, serve};
+use crate::commands::file_cmd;
+use crate::commands::tests_file_cmd::{context, mount_deploy, posts, replace, serve};
 use crate::error::Error;
 use serde_json::json;
 use wiremock::{

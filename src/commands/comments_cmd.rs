@@ -1,7 +1,7 @@
 //! `comments list|reply|resolve`.
-use super::{target, Context};
 use crate::api::validate_ref;
 use crate::cli::CommentAction;
+use crate::commands::{target, Context};
 use crate::error::{Error, Result};
 use serde_json::{json, Value};
 use std::io::Read;

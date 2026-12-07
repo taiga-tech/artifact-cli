@@ -5,13 +5,13 @@
 //! version, so a concurrent change stops the edit with a conflict. The local
 //! `.artifact-state.json` of any pulled copy is not touched; a later `push`
 //! from that copy stops at the conflict and asks for a fresh pull.
-use super::file_copy::CopyRequest;
-use super::file_patch;
-use super::patch_payload::{body, change, reject_type_files, Identity};
-use super::stage::stage;
-use super::Context;
 use crate::api::Attempt;
 use crate::cli::FileAction;
+use crate::commands::file_copy::CopyRequest;
+use crate::commands::file_patch;
+use crate::commands::patch_payload::{body, change, reject_type_files, Identity};
+use crate::commands::stage::stage;
+use crate::commands::Context;
 use crate::error::{Error, Result};
 use crate::files::{FileBytes, MAX_STAGED_FILE_BYTES};
 use crate::id::artifact_id;

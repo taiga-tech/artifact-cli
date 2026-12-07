@@ -1,5 +1,5 @@
 //! The staged route: prepare, upload, then a deploy that refers to `sha256`.
-use super::{publish, Context};
+use crate::commands::{publish, Context};
 use crate::{
     config::{Project, State},
     error::Error,

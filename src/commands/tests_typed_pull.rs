@@ -1,6 +1,8 @@
 //! Typed artifacts: pulling records which files belong to the type.
-use super::read;
-use super::tests_typed::{context, detail, mount_detail, type_paths, ID, PAGE, README, RUNTIME};
+use crate::commands::read;
+use crate::commands::tests_typed::{
+    context, detail, mount_detail, type_paths, ID, PAGE, README, RUNTIME,
+};
 use crate::config::Project;
 use serde_json::json;
 use wiremock::{

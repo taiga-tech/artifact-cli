@@ -1,8 +1,8 @@
 //! Declaring runtime capabilities on publish. Without a flag nothing is sent,
 //! so the stored declaration is kept.
-use super::declare::Declaration;
-use super::{publish, Context};
 use crate::cli::DeclarationArgs;
+use crate::commands::declare::Declaration;
+use crate::commands::{publish, Context};
 use crate::config::{Project, State};
 use crate::error::Error;
 use crate::files::collect;
