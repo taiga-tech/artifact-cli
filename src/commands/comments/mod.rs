@@ -1,4 +1,6 @@
 //! `comments list|reply|resolve`.
+#[cfg(test)]
+mod tests;
 use crate::api::validate_ref;
 use crate::cli::CommentAction;
 use crate::commands::{target, Context};
