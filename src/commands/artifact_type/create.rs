@@ -7,7 +7,7 @@ use crate::id::artifact_id;
 use serde_json::{json, Value};
 use std::path::Path;
 
-pub(super) async fn create(
+pub(in crate::commands) async fn create(
     context: &Context,
     type_input: &str,
     title: Option<String>,
@@ -86,7 +86,7 @@ pub(super) async fn create(
 }
 
 /// Match a type name against the catalog. Exact (case-insensitive) and unique only.
-pub(super) async fn resolve(client: &ApiClient, name: &str) -> Result<String> {
+pub(in crate::commands) async fn resolve(client: &ApiClient, name: &str) -> Result<String> {
     let catalog = client.types(None).await?;
     let entries = catalog["types"].as_array().cloned().unwrap_or_default();
     let matches: Vec<_> = entries

@@ -1,7 +1,10 @@
 //! `types` subcommands and `contract`.
+pub(super) mod create;
+#[cfg(test)]
+mod tests;
 use crate::api::{validate_capability_name, ApiClient};
 use crate::cli::TypeAction;
-use crate::commands::{create_type, Context};
+use crate::commands::Context;
 use crate::error::{Error, Result};
 use crate::id::artifact_id;
 use serde_json::{json, Map, Value};
@@ -38,7 +41,7 @@ pub(super) async fn run(
 async fn type_id(client: &ApiClient, input: &str) -> Result<String> {
     match artifact_id(input) {
         Ok(id) => Ok(id),
-        Err(_) => create_type::resolve(client, input).await,
+        Err(_) => create::resolve(client, input).await,
     }
 }
 

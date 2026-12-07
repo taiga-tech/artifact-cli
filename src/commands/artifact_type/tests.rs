@@ -1,5 +1,5 @@
 //! `create --type`: creation, privacy check and pull into a new directory.
-use crate::commands::{create_type, Context};
+use crate::commands::{artifact_type::create, Context};
 use crate::config::Project;
 use serde_json::json;
 use std::fs;
@@ -64,7 +64,7 @@ async fn creates_by_type_name_then_pulls_with_type_files_recorded() {
         .await;
     let directory = tempfile::tempdir().unwrap();
     let output = directory.path().join("deck");
-    let result = create_type::create(
+    let result = create::create(
         &context(&server),
         "slides",
         Some("Deck".into()),
@@ -92,7 +92,7 @@ async fn existing_output_is_refused_before_any_request() {
     let server = MockServer::start().await;
     let directory = tempfile::tempdir().unwrap();
     fs::create_dir(directory.path().join("deck")).unwrap();
-    let result = create_type::create(
+    let result = create::create(
         &context(&server),
         TYPE,
         None,
@@ -112,7 +112,7 @@ async fn dry_run_is_offline_and_writes_nothing() {
         config_dir: None,
         test_base: None,
     };
-    let result = create_type::create(&offline, "Slides", None, &output, true)
+    let result = create::create(&offline, "Slides", None, &output, true)
         .await
         .unwrap();
     assert_eq!(result["dry_run"], true);
