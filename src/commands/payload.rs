@@ -1,12 +1,11 @@
 //! Building and previewing deploy request bodies.
 use crate::api::StageFile;
+use crate::commands::label::validate_label;
+use crate::commands::stage::STAGE_FILE_MAX;
 use crate::error::{Error, Result};
 use crate::files::{decoded_len, Bundle, MAX_BYTES, MAX_FILES};
 use crate::id::{artifact_id, validate_version};
 use serde_json::{json, Map, Value};
-
-/// The most one staged file may hold, in original bytes.
-pub(super) const STAGE_FILE_MAX: usize = crate::files::MAX_STAGED_FILE_BYTES;
 
 /// Room kept in a direct request for what is added after the route is chosen
 /// (a capability declaration, a reserved ID).
@@ -134,15 +133,6 @@ fn unchecked(
         .map_err(|_| Error::Validation("Cannot encode upload".into()))?
         .len();
     Ok((body, size))
-}
-
-pub(super) fn validate_label(text: &str, name: &str, max: usize) -> Result<()> {
-    if text.trim().is_empty() || text.chars().count() > max || text.chars().any(char::is_control) {
-        return Err(Error::Validation(format!(
-            "The {name} must contain 1–{max} characters without control characters"
-        )));
-    }
-    Ok(())
 }
 
 pub(super) fn preview(bundle: &Bundle, body: &Value, operation: &str) -> Result<Value> {

@@ -1,6 +1,7 @@
 //! `create --type`: create an artifact from an artifact type, then pull it.
-use super::{payload, read, Context};
 use crate::api::ApiClient;
+use crate::commands::label::validate_label;
+use crate::commands::{read, Context};
 use crate::error::{Error, Result};
 use crate::id::artifact_id;
 use serde_json::{json, Value};
@@ -21,7 +22,7 @@ pub(super) async fn create(
             .unwrap_or("Artifact")
             .to_owned()
     });
-    payload::validate_label(&title, "title", 256)?;
+    validate_label(&title, "title", 256)?;
     // Refuse an unusable destination before anything is created remotely.
     if std::fs::symlink_metadata(output).is_ok() {
         return Err(Error::Validation(

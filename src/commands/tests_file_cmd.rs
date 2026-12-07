@@ -1,6 +1,6 @@
 //! `file list|get|replace|patch` against a local HTTP fixture.
-use super::{file_cmd, Context};
 use crate::cli::FileAction;
+use crate::commands::{file_cmd, Context};
 use crate::error::Error;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};

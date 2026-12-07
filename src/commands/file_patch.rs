@@ -3,14 +3,14 @@
 //! Large content is staged first (see `stage`), copies are made from a fixed
 //! source version, and the writes then refer to both by `sha256`. The base of
 //! each write is the version the previous one returned.
-use super::file_cmd::identity;
-use super::file_copy::{plan as plan_copies, CopyRequest};
-use super::patch_payload::{
+use crate::api::{ApiClient, Attempt};
+use crate::commands::file_cmd::identity;
+use crate::commands::file_copy::{plan as plan_copies, CopyRequest};
+use crate::commands::patch_payload::{
     body, change, chunks, copied_entries, reject_type_files, Entry, Identity,
 };
-use super::stage::stage;
-use super::Context;
-use crate::api::{ApiClient, Attempt};
+use crate::commands::stage::stage;
+use crate::commands::Context;
 use crate::error::{Error, Result};
 use crate::files::read_local_file;
 use crate::id::{artifact_id, validate_version};

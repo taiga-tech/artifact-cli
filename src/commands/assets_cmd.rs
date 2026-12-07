@@ -1,7 +1,7 @@
 //! `assets list|upload|get|delete|copy`.
-use super::{target, Context};
 use crate::api::{validate_asset_id, MAX_ASSET_BYTES};
 use crate::cli::AssetAction;
+use crate::commands::{target, Context};
 use crate::error::{Error, Result};
 use serde_json::{json, Value};
 use std::fs;

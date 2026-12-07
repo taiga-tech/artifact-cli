@@ -1,5 +1,5 @@
 //! `push --resend-attempt`: resending an attempt whose outcome was unknown.
-use super::{publish, Context};
+use crate::commands::{publish, Context};
 use crate::{
     config::{Project, State},
     error::Error,
@@ -135,9 +135,9 @@ async fn invalid_or_dry_run_resends_send_nothing() {
 }
 
 mod typed {
-    use super::super::tests_typed::{context, detail, ID, PAGE, README, RUNTIME};
-    use super::super::{publish, sync};
     use super::ATTEMPT;
+    use crate::commands::tests_typed::{context, detail, ID, PAGE, README, RUNTIME};
+    use crate::commands::{publish, sync};
     use crate::{
         config::{Project, State},
         error::Error,
