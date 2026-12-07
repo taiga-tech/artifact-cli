@@ -3,13 +3,10 @@ mod assets;
 mod comments;
 mod db;
 mod declare;
-mod file_cmd;
-mod file_copy;
-mod file_patch;
+mod file;
 mod label;
 mod local;
 mod manage;
-mod patch_payload;
 mod payload;
 mod publish;
 mod read;
@@ -17,14 +14,6 @@ mod stage;
 mod sync;
 #[cfg(test)]
 mod tests_declare;
-#[cfg(test)]
-mod tests_file_cmd;
-#[cfg(test)]
-mod tests_file_copy;
-#[cfg(test)]
-mod tests_file_replace;
-#[cfg(test)]
-mod tests_file_split;
 #[cfg(test)]
 mod tests_remote;
 #[cfg(test)]
@@ -143,7 +132,7 @@ pub async fn run(cli: Cli) -> Result<Value> {
             )
             .await
         }
-        Command::File { action } => file_cmd::run(&context, action).await,
+        Command::File { action } => file::run(&context, action).await,
         Command::Status => local::status(),
         Command::Diff { remote } => sync::diff(&context, remote).await,
         Command::History { target: input } => {

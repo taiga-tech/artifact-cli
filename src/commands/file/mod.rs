@@ -5,11 +5,15 @@
 //! version, so a concurrent change stops the edit with a conflict. The local
 //! `.artifact-state.json` of any pulled copy is not touched; a later `push`
 //! from that copy stops at the conflict and asks for a fresh pull.
+pub(super) mod copy;
+pub(super) mod patch;
+pub(super) mod payload;
+#[cfg(test)]
+mod tests;
 use crate::api::Attempt;
 use crate::cli::FileAction;
-use crate::commands::file_copy::CopyRequest;
-use crate::commands::file_patch;
-use crate::commands::patch_payload::{body, change, reject_type_files, Identity};
+use crate::commands::file::copy::CopyRequest;
+use crate::commands::file::payload::{body, change, reject_type_files, Identity};
 use crate::commands::stage::stage;
 use crate::commands::Context;
 use crate::error::{Error, Result};
@@ -53,7 +57,7 @@ pub(super) async fn run(context: &Context, action: FileAction) -> Result<Value> 
             copy,
         } => {
             let copies = CopyRequest::new(copy_from, source_version, copy)?;
-            file_patch::patch(
+            patch::patch(
                 context,
                 &target,
                 &base_version,
