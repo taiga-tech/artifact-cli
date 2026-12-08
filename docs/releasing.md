@@ -2,7 +2,7 @@
 
 ## CI
 
-`.github/workflows/ci.yml` はブランチへのpushとPull Requestで実行します。CIはRust 1.100.1を指定し、次のコマンドをLinux、Intel Mac、Windowsで実行します。
+`.github/workflows/ci.yml` はPull Requestと `main` へのpushで実行します。Pull Requestを作っていないブランチでは自動実行しないため、必要な場合は手動で実行します（`gh workflow run ci.yml --ref ブランチ名`）。同じPull Requestへ新しいpushがあると、実行中の古いCIを中止します。`main` のCIは中止しません。CIはRust 1.100.1を指定し、次のコマンドをLinux、Intel Mac、Windowsで実行します。
 
 ```bash
 cargo fmt --all -- --check
