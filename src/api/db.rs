@@ -4,6 +4,7 @@
 #[cfg(test)]
 mod tests;
 use crate::error::{Error, Result, Retry};
+use crate::log;
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Map, Value};
 
@@ -70,6 +71,15 @@ impl ApiClient {
             body["requireVersion"] = json!(true);
         }
         let write = !matches!(verb, "whoami" | "get" | "list" | "query");
+        if let Some(token) = body["args"]["idem"].as_str() {
+            log::info(
+                "attempt",
+                &[
+                    ("attempt_id", token),
+                    ("artifact", body["slug"].as_str().unwrap_or_default()),
+                ],
+            );
+        }
         let raw = self
             .request(
                 Method::POST,

@@ -6,6 +6,7 @@
 | ------------------------------- | --------------------------------------------------------------------------------------- |
 | `--json`                        | CLIは成功結果とエラーを1行のJSONとして標準出力へ出力                                    |
 | `--claude-config-dir DIRECTORY` | CLIは指定ディレクトリの `.credentials.json` を利用。環境変数より優先                    |
+| `--verbose`                     | CLIはHTTPリクエストもログに記録（[ログ](#ログ)）                                        |
 | `--help`                        | CLIはヘルプを表示                                                                       |
 | `--version`                     | CLIはバージョンを表示（ルートの `artifact --version` だけ。サブコマンドでは使えません） |
 
@@ -79,7 +80,47 @@
 | `delete`                                                                     | あり             | なし                         | Artifactを削除                         |
 | `watch`                                                                      | 変更時に通信     | 更新時に同期状態             | 変更時にファイル一式を置換             |
 
+この表の「ローカルへの書き込み」には、[ログ](#ログ)を含めていません。
+
 `create` と `push` の `--dry-run` は配信先を確認しません。そのため、試行結果が成功しても認証や更新時の競合については未確認です。
+
+## ログ
+
+CLIは、配信先への書き込みと失敗したコマンドを、設定ディレクトリの `logs/YYYY-MM-DD.log` に記録します。
+
+設定ディレクトリは次の順で決まります。
+
+1. `ARTIFACT_CONFIG_DIR`（絶対パス。相対パスの場合は記録せず、警告します）
+2. `$XDG_CONFIG_HOME/artifact-cli`（相対パスの `XDG_CONFIG_HOME` は無視します）
+3. `~/.config/artifact-cli`（Windowsは `%USERPROFILE%\.config\artifact-cli`）
+
+- 日付と時刻はUTCです。日本時間では午前9時にファイルが切り替わります。
+- 90日より古い `YYYY-MM-DD.log` は、次に記録するときに削除します。
+- 1件を1行の `key=value` 形式で書きます。空白などを含む値は引用符で囲みます。2000文字を超える値は切り詰めます。
+- Unixでは、CLIが作るディレクトリは0700、ファイルは0600です。シンボリックリンクはたどりません。
+- `--dry-run` は何も記録しません。引数の解析エラーも記録しません。
+- ログに書けない場合は標準エラー出力に警告を1回出し、コマンドの結果と終了コードは変えません。
+
+| `event`       | 記録する時点               | 主な項目                                        |
+| ------------- | -------------------------- | ----------------------------------------------- |
+| `write_start` | 書き込みコマンドの開始     | `artifact`                                      |
+| `attempt`     | 送信を識別するIDを送る前   | `attempt_id`、`artifact`、`base_version`        |
+| `reserved`    | 新規作成のIDが予約された後 | `artifact`                                      |
+| `write_end`   | 書き込みコマンドの終了     | `ok`、`artifact_id`、`version`、`code`          |
+| `error`       | 失敗したコマンドの終了     | `exit`、`code`、`message`、`hint`、`attempt_id` |
+| `http`        | `--verbose` の指定時のみ   | `method`、`path`（クエリなし）、`status`、`ms`  |
+
+`attempt_id` で送り直せるかは、コマンドによって異なります。`error` 行の `hint` に従ってください。`create` と `create --type` は送り直せません。
+
+すべての行に `ts`、`level`、`run`（1回の実行を識別するID）、`cmd` が付きます。
+
+```bash
+grep 'event=attempt' ~/.config/artifact-cli/logs/*.log
+```
+
+環境変数 `ARTIFACT_LOG=debug` は `--verbose` と同じです。`ARTIFACT_LOG=off` は記録をすべて止めます（`--verbose` より優先します）。
+
+認証情報、HTTPヘッダー、リクエストと応答の本文、URLのクエリ、ファイル取得用のURLは記録しません。エラーの `message` には、指定したファイルのパスが含まれることがあります。
 
 ## 認証確認・一覧・詳細
 

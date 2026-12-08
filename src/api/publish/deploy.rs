@@ -11,6 +11,7 @@ use uuid::Uuid;
 
 use crate::api::{ApiClient, Deployment};
 use crate::id::{artifact_id, artifact_url, validate_version};
+use crate::log;
 
 /// One logical publish. Resending reuses the same ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +111,19 @@ impl ApiClient {
                 Retry::None
             },
         };
+        // Recorded before sending, so an interrupted run still leaves the ID.
+        let id = attempt.id();
+        let mut fields = vec![("attempt_id", id.as_str())];
+        if let Some(artifact) = &expected_id {
+            fields.push(("artifact", artifact));
+        }
+        if let Some(base) = payload.get("baseVersion").and_then(Value::as_str) {
+            fields.push(("base_version", base));
+        }
+        if attempt.is_resend() {
+            fields.push(("resend", "true"));
+        }
+        log::info("attempt", &fields);
         let raw = self
             .request(
                 Method::POST,

@@ -7,6 +7,7 @@ mod keychain;
 #[cfg(test)]
 mod tests;
 
+use crate::config::home_dir;
 use crate::error::{Error, Result};
 use reqwest::header::HeaderValue;
 use serde::{Deserialize, Deserializer};
@@ -85,14 +86,7 @@ impl Credential {
             return Self::parse(&raw, "macos_keychain", now_ms()?);
         }
 
-        #[cfg(windows)]
-        let home_variable = "USERPROFILE";
-        #[cfg(not(windows))]
-        let home_variable = "HOME";
-        let directory = std::env::var_os(home_variable)
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
+        let directory = home_dir()
             .ok_or_else(|| {
                 Error::Auth(
                     "Cannot determine the home directory. Provide --claude-config-dir explicitly."

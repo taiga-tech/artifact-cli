@@ -29,16 +29,33 @@ pub(crate) use response::uncertain_write;
 pub use sharing::change::{Access, MemberChange};
 
 use crate::error::{Error, Result};
+use crate::log;
 use limits::{encode_request, read_limited};
 use reqwest::{
     header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE},
     Client, Method, Response,
 };
 use serde_json::Value;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use url::Url;
 
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
+
+fn record_http(method: &str, path: &str, response: &reqwest::Result<Response>, started: Instant) {
+    let status = response
+        .as_ref()
+        .map_or("none".to_owned(), |r| r.status().as_u16().to_string());
+    let millis = started.elapsed().as_millis().to_string();
+    log::debug(
+        "http",
+        &[
+            ("method", method),
+            ("path", path),
+            ("status", &status),
+            ("ms", &millis),
+        ],
+    );
+}
 
 pub struct ApiClient {
     control: Client,
@@ -129,11 +146,16 @@ impl ApiClient {
             .base
             .join(path)
             .map_err(|_| Error::Protocol("Invalid API path".into()))?;
+        // The path only: a query can carry tokens.
+        let (verb, route) = (method.to_string(), url.path().to_owned());
         let mut request = self.control.request(method, url).headers(extra);
         if let Some(body) = body {
             request = request.body(body);
         }
-        let response = request.send().await.map_err(|_| Error::Network)?;
+        let started = Instant::now();
+        let response = request.send().await;
+        record_http(&verb, &route, &response, started);
+        let response = response.map_err(|_| Error::Network)?;
         if !response.status().is_success() {
             return Err(response::error_for(response).await);
         }
@@ -196,11 +218,11 @@ impl ApiClient {
     ) -> Result<Response> {
         let url = self.asset_url(id, version, path, token)?;
         // This client has no OAuth header. Do not expose URL-bearing transport errors.
-        self.assets
-            .get(url)
-            .send()
-            .await
-            .map_err(|_| Error::Network)
+        let started = Instant::now();
+        let response = self.assets.get(url).send().await;
+        // The URL holds a signed token, so only the kind of request is logged.
+        record_http("GET", "(asset)", &response, started);
+        response.map_err(|_| Error::Network)
     }
 
     #[cfg(test)]
