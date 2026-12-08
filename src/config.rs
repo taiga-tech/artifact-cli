@@ -1,4 +1,6 @@
+mod dirs;
 mod state;
+pub use dirs::{config_dir, home_dir};
 pub use state::{compare_hashes, State};
 
 use crate::error::{Error, Result};

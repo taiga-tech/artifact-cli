@@ -1,4 +1,4 @@
-use crate::commands::{sync::publish, Context};
+use crate::commands::{record, sync::publish, Context};
 use crate::config::Project;
 use crate::error::{Error, Result};
 use crate::files::collect;
@@ -70,7 +70,8 @@ pub(in crate::commands) async fn watch(
             continue;
         }
         // Reload credentials on every push. Credential refresh remains Claude Code's job.
-        let mut result = publish::push_checked(
+        record::write_start(Some(&id));
+        let outcome = publish::push_checked(
             context,
             publish::PushOptions {
                 artifact: Some(id.clone()),
@@ -84,7 +85,9 @@ pub(in crate::commands) async fn watch(
             },
             Some(&candidate.sha256),
         )
-        .await?;
+        .await;
+        record::write_end(&outcome);
+        let mut result = outcome?;
         if result.get("local_state_saved").and_then(Value::as_bool) != Some(true) {
             result["ok"] = json!(false);
             result["watch_stopped"] = json!(true);
