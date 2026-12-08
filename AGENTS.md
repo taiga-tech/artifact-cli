@@ -16,8 +16,10 @@
 - Keep source files near 300 lines by separating responsibilities.
 - Keep the layers `cli` → `commands` → `api` / `files` / `config` / `auth`.
   Group modules by domain in directories, not by file name prefixes or
-  suffixes. Put tests in the domain's `tests.rs` or `tests/`, and shared test
-  fixtures in `tests/fixtures`. HTTP requests belong in `src/api/`.
+  suffixes; test file names inside `tests/` are exempt. Put tests in the
+  domain's `tests.rs` or `tests/`, and shared test fixtures in
+  `tests/fixtures`. Small unit tests may stay in the file they test.
+  HTTP requests belong in `src/api/`.
 - Do not add `mod.rs`: put a module in `name.rs` and its children in `name/`.
 - Never add real credentials, copied credential stores, environment dumps,
   signed asset URLs, or production API recordings to fixtures or documentation.
