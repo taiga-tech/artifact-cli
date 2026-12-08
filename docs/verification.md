@@ -251,6 +251,8 @@ artifact list
 | `mise run check`                                                                             | macOS（Darwin 25.6.0）、Rust 1.100.1で成功                                     |
 | 更新条件、title/favicon、`null` 削除、分割の連鎖、途中停止、型ファイルの拒否、出力の新規作成 | ダミー応答による自動テストで確認（`tests_file_cmd.rs`、`tests_file_split.rs`） |
 
+表のテストファイル名は確認当時のものです。現在は `src/commands/file/tests/` の `cmd.rs` と `split.rs` です。
+
 実環境での確認は、このために作った検証用Artifactを2つ（通常1つ、型付き1つ）だけ使い、確認後に `delete --yes` で削除して `info` が `404` を返すことを確かめました。既存のArtifactには触れていません。
 
 | 手順                                                                | 結果                                                   |
@@ -276,6 +278,8 @@ Codexによるレビューを2回受けて修正したあと、最終版のバ�
 | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `mise run check`                                                                                      | macOS（Darwin 25.6.0）、Rust 1.100.1で成功                                                                          |
 | 経路の選択、prepare・uploadの検証、途中失敗、`push --resend-attempt` での預け直し、コピーの検証と拒否 | ダミー応答による自動テストで確認（`tests_staged.rs`、`tests_staged_create.rs`、`tests_file_copy.rs`、`staging.rs`） |
+
+表のテストファイル名は確認当時のものです。現在は順に `src/commands/sync/tests/staged.rs`、`src/commands/sync/tests/staged_create.rs`、`src/commands/file/tests/copy.rs`、`src/api/publish/staging.rs` です。
 
 実環境では、検証用Artifactを5つだけ使い、確認後にすべて `delete --yes` で削除して `info` が `404` を返すことを確かめました。既存のArtifactには触れていません。形式の調査（[protocol.md](protocol.md#ファイルを先に預ける経路prepare・upload)）に3つ、最終版のCLIの確認に2つを使いました。
 
