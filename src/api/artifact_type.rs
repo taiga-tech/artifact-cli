@@ -3,7 +3,6 @@ pub(super) mod contract;
 #[cfg(test)]
 mod tests;
 use crate::error::{Error, Refusal, Result};
-use crate::log;
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
 
@@ -64,9 +63,10 @@ impl ApiClient {
         let type_id = artifact_id(type_id)?;
         let key = uuid::Uuid::parse_str(idempotency_key)
             .map_err(|_| Error::Validation("Idempotency key must be a UUID".into()))?;
-        log::info(
-            "attempt",
-            &[("attempt_id", &key.to_string()), ("type", &type_id)],
+        tracing::info!(
+            attempt_id = key.to_string(),
+            r#type = type_id.as_str(),
+            "attempt"
         );
         let raw = self
             .request(

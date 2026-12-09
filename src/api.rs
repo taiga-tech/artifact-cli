@@ -29,7 +29,6 @@ pub(crate) use response::uncertain_write;
 pub use sharing::change::{Access, MemberChange};
 
 use crate::error::{Error, Result};
-use crate::log;
 use limits::{encode_request, read_limited};
 use reqwest::{
     header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE},
@@ -42,19 +41,9 @@ use url::Url;
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
 fn record_http(method: &str, path: &str, response: &reqwest::Result<Response>, started: Instant) {
-    let status = response
-        .as_ref()
-        .map_or("none".to_owned(), |r| r.status().as_u16().to_string());
-    let millis = started.elapsed().as_millis().to_string();
-    log::debug(
-        "http",
-        &[
-            ("method", method),
-            ("path", path),
-            ("status", &status),
-            ("ms", &millis),
-        ],
-    );
+    let status = response.as_ref().ok().map(|r| r.status().as_u16());
+    let ms = started.elapsed().as_millis() as u64;
+    tracing::debug!(method, path, status, ms, "http");
 }
 
 pub struct ApiClient {

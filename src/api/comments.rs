@@ -6,7 +6,6 @@
 #[cfg(test)]
 mod tests;
 use crate::error::{Error, Result, Retry};
-use crate::log;
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Map, Value};
 
@@ -90,13 +89,11 @@ impl ApiClient {
             attempt_id: Some(client_id.clone()),
             retry: Retry::CommentId,
         };
-        log::info(
-            "attempt",
-            &[
-                ("attempt_id", &client_id),
-                ("artifact", &id),
-                ("thread", thread),
-            ],
+        tracing::info!(
+            attempt_id = client_id.as_str(),
+            artifact_id = id.as_str(),
+            thread,
+            "attempt"
         );
         let raw = self
             .request(

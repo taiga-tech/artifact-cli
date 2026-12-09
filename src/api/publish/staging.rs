@@ -10,7 +10,6 @@ use crate::api::limits::encode_request_within;
 use crate::api::ApiClient;
 use crate::error::{Error, Result};
 use crate::id::artifact_id;
-use crate::log;
 use reqwest::{header::HeaderMap, Method};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -106,7 +105,7 @@ impl ApiClient {
             ));
         }
         if slug.is_none() {
-            log::info("reserved", &[("artifact", &answered)]);
+            tracing::info!(artifact_id = answered.as_str(), "reserved");
         }
         let asked: BTreeSet<&str> = shas.iter().map(String::as_str).collect();
         // For a new artifact the ID is already reserved, so report it with the failure.
