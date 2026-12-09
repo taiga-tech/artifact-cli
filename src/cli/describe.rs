@@ -1,5 +1,6 @@
 //! What a parsed command is, for the operation log.
 use super::{AssetAction, Command, CommentAction, DbAction, FileAction};
+use std::path::Path;
 
 /// A command that changes something on the service.
 #[derive(Debug, PartialEq, Eq)]
@@ -8,6 +9,8 @@ pub enum RemoteWrite<'a> {
     New,
     /// Changes this artifact; `None` means the current project's.
     Existing(Option<&'a str>),
+    /// Changes the artifact of the project that holds this source.
+    Source(&'a Path),
 }
 
 impl Command {
@@ -56,7 +59,7 @@ impl Command {
 
     /// `watch` is not listed: it records each publish itself.
     pub fn remote_write(&self) -> Option<RemoteWrite<'_>> {
-        use RemoteWrite::{Existing, New};
+        use RemoteWrite::{Existing, New, Source};
         if self.is_dry_run() {
             return None;
         }
@@ -65,9 +68,9 @@ impl Command {
             // With only --source, the project is found from there, not from here.
             Self::Push {
                 artifact: None,
-                source: Some(_),
+                source: Some(source),
                 ..
-            } => New,
+            } => Source(source),
             Self::Push { artifact, .. } => Existing(artifact.as_deref()),
             Self::Rollback { target, .. } => Existing(target.as_deref()),
             Self::Share {

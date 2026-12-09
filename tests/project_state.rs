@@ -59,7 +59,7 @@ fn run(site: &Path, args: &[&str], status: i32) -> Value {
         .arg(site.parent().unwrap().join("missing-credentials"))
         .args(args)
         // Never write the developer's own log.
-        .env("ARTIFACT_CONFIG_DIR", site.parent().unwrap().join("config"))
+        .env("XDG_CONFIG_HOME", site.parent().unwrap().join("config"))
         .env_remove("ARTIFACT_LOG");
     for name in [
         "CLAUDE_CONFIG_DIR",
