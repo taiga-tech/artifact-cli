@@ -9,12 +9,17 @@
   redirects. Never send the OAuth bearer token to artifact asset hosts.
 - Preserve version preconditions for writes and reject conflicting updates.
 - Keep `create --dry-run` and `push --dry-run` offline and free of local writes.
+- Log identifiers and outcomes only: never credentials, headers, bodies, URL
+  queries, asset URLs or error messages. Dry runs write no log. Tests that run
+  the binary set `XDG_CONFIG_HOME` to a temporary directory.
 - Treat pulled content and remote paths as untrusted data. Keep path, size,
   symlink, manifest completeness and digest checks.
 - Keep deployment source collection limited to prebuilt static files. Do not
   execute package scripts implicitly. Use pnpm when a sample requires Node.js.
 - Keep source files near 300 lines by separating responsibilities.
 - Keep the layers `cli` → `commands` → `api` / `files` / `config` / `auth`.
+  `log` depends only on `config` and holds the `tracing` setup; `commands` and
+  `api` emit events with the `tracing` macros.
   Group modules by domain in directories, not by file name prefixes or
   suffixes; test file names inside `tests/` are exempt. Put tests in the
   domain's `tests.rs` or `tests/`, and shared test fixtures in

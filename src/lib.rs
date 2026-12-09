@@ -6,4 +6,5 @@ pub mod config;
 pub mod error;
 pub mod files;
 pub mod id;
+pub mod log;
 pub mod output;

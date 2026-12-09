@@ -89,6 +89,12 @@ impl ApiClient {
             attempt_id: Some(client_id.clone()),
             retry: Retry::CommentId,
         };
+        tracing::info!(
+            attempt_id = client_id.as_str(),
+            artifact_id = id.as_str(),
+            thread,
+            "attempt"
+        );
         let raw = self
             .request(
                 Method::POST,

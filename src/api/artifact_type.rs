@@ -63,6 +63,11 @@ impl ApiClient {
         let type_id = artifact_id(type_id)?;
         let key = uuid::Uuid::parse_str(idempotency_key)
             .map_err(|_| Error::Validation("Idempotency key must be a UUID".into()))?;
+        tracing::info!(
+            attempt_id = key.to_string(),
+            r#type = type_id.as_str(),
+            "attempt"
+        );
         let raw = self
             .request(
                 Method::POST,

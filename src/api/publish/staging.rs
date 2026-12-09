@@ -104,6 +104,9 @@ impl ApiClient {
                 "The service answered the preparation for a different artifact, so nothing was published.".into(),
             ));
         }
+        if slug.is_none() {
+            tracing::info!(artifact_id = answered.as_str(), "reserved");
+        }
         let asked: BTreeSet<&str> = shas.iter().map(String::as_str).collect();
         // For a new artifact the ID is already reserved, so report it with the failure.
         let unusable = |error: Error| match slug {

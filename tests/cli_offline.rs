@@ -27,7 +27,10 @@ fn run(site: &Path, credentials: &Path, args: &[&str]) -> Output {
         .current_dir(site)
         .args(["--json", "--claude-config-dir"])
         .arg(credentials)
-        .args(args);
+        .args(args)
+        // Never write the developer's own log.
+        .env("XDG_CONFIG_HOME", site.parent().unwrap().join("config"))
+        .env_remove("ARTIFACT_LOG");
     for name in [
         "CLAUDE_CONFIG_DIR",
         "CLAUDE_SECURESTORAGE_CONFIG_DIR",

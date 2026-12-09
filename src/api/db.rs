@@ -70,6 +70,13 @@ impl ApiClient {
             body["requireVersion"] = json!(true);
         }
         let write = !matches!(verb, "whoami" | "get" | "list" | "query");
+        if let Some(token) = body["args"]["idem"].as_str() {
+            tracing::info!(
+                attempt_id = token,
+                artifact_id = body["slug"].as_str(),
+                "attempt"
+            );
+        }
         let raw = self
             .request(
                 Method::POST,

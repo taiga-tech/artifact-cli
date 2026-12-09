@@ -110,6 +110,16 @@ impl ApiClient {
                 Retry::None
             },
         };
+        // Recorded before sending, so an interrupted run still leaves the ID.
+        // Bound here: inside the macro, `Value` names tracing's trait.
+        let base_version = payload.get("baseVersion").and_then(Value::as_str);
+        tracing::info!(
+            attempt_id = attempt.id(),
+            artifact_id = expected_id.as_deref(),
+            base_version,
+            resend = attempt.is_resend().then_some(true),
+            "attempt"
+        );
         let raw = self
             .request(
                 Method::POST,

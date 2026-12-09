@@ -5,6 +5,7 @@ mod assets;
 mod comments;
 mod db;
 mod declaration;
+mod describe;
 mod file;
 
 pub use artifact_type::TypeAction;
@@ -12,6 +13,7 @@ pub use assets::AssetAction;
 pub use comments::CommentAction;
 pub use db::{DbAction, DbPaging, DbScope, OptionalCondition, RequiredCondition};
 pub use declaration::DeclarationArgs;
+pub use describe::RemoteWrite;
 pub use file::FileAction;
 
 use clap::{Parser, Subcommand};
@@ -33,6 +35,9 @@ pub struct Cli {
     /// Read .credentials.json from this directory (overrides CLAUDE_CONFIG_DIR).
     #[arg(long, global = true, value_name = "DIRECTORY")]
     pub claude_config_dir: Option<PathBuf>,
+    /// Also record each HTTP request (method, path, status, time) in the log.
+    #[arg(long, global = true)]
+    pub verbose: bool,
     #[command(subcommand)]
     pub command: Command,
 }

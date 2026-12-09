@@ -7,6 +7,7 @@ mod file;
 mod label;
 mod local;
 mod manage;
+mod record;
 mod stage;
 mod sync;
 
@@ -18,6 +19,8 @@ use crate::error::Result;
 use crate::id::artifact_id;
 use serde_json::Value;
 use std::path::PathBuf;
+
+pub use record::failure as record_failure;
 
 pub(super) struct Context {
     config_dir: Option<PathBuf>,
@@ -37,6 +40,19 @@ impl Context {
 }
 
 pub async fn run(cli: Cli) -> Result<Value> {
+    let write = cli.command.remote_write();
+    if let Some(write) = &write {
+        record::start(write);
+    }
+    let write = write.is_some();
+    let result = dispatch(cli).await;
+    if write {
+        record::write_end(&result);
+    }
+    result
+}
+
+async fn dispatch(cli: Cli) -> Result<Value> {
     let context = Context {
         config_dir: cli.claude_config_dir,
         #[cfg(test)]
