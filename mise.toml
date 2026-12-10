@@ -1,5 +1,7 @@
 [tools]
 rust = "1.100.1"
+"github:axodotdev/cargo-dist" = "0.34.0"
+"github:suzuki-shunsuke/pinact" = "5.0.2"
 
 # Development
 
@@ -42,8 +44,12 @@ run = "cargo fmt --all -- --check"
 # Checks
 
 [tasks.check]
-description = "Check formatting, lints and tests without rewriting files"
-depends = ["format:md:check", "format:rust:check", "lint", "test"]
+description = "Check formatting, lints, tests and action pins without rewriting files"
+depends = ["format:md:check", "format:rust:check", "lint", "test", "actions:check"]
+
+[tasks."actions:check"]
+description = "Check GitHub Actions are pinned to full commit SHAs"
+run = "pinact run --fix=false --no-api"
 
 [tasks.audit]
 description = "Check Cargo.lock against the RustSec advisory database"

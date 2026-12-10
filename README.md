@@ -38,18 +38,29 @@ artifact --version
 
 `cargo install` はインストール先を表示します。シェルが `artifact` を見つけられない場合、利用者はそのディレクトリを `PATH` に追加します。インストール前でも、利用者は `mise exec -- cargo run --locked -- --help` でヘルプを確認できます。
 
-リリース版は [GitHub Releases](https://github.com/taiga-tech/artifact-cli/releases) で配布します。リリース版が存在する場合、miseのGitHubバックエンドで取得できます。手順は [docs/releasing.md](docs/releasing.md) に記載しています。
+### リリース版をインストールする
 
-### 配布バイナリを使う
+[GitHub Releases](https://github.com/taiga-tech/artifact-cli/releases) から、利用するバージョンのインストーラまたはアーカイブを取得します。リリースが公開されている場合は、以下のURLの `v0.1.0` を対象バージョンのタグに置き換えて実行できます。
 
-GitHub Releases向けのアーカイブは、ビルド済みの実行ファイル、文書、サンプル、サードパーティのライセンス表記（`THIRD-PARTY-LICENSES.md`）を含みます。利用者は自分のOSとCPUに合うアーカイブを展開して実行します。
+macOS・Linux
 
 ```bash
-./artifact --version
-./artifact doctor
+curl --proto '=https' --tlsv1.2 -fL -o artifact-cli-installer.sh https://github.com/taiga-tech/artifact-cli/releases/download/v0.1.0/artifact-cli-installer.sh
+sh ./artifact-cli-installer.sh
 ```
 
-Windows用の実行ファイル名は `artifact.exe` です。シェルの検索対象に配置した場合、利用者は以後の例にある `artifact` コマンドを使用できます。miseによるリリース版の導入とチェックサム確認は [docs/releasing.md](docs/releasing.md) に記載しています。
+Windows（PowerShell）
+
+```powershell
+Invoke-WebRequest -Uri https://github.com/taiga-tech/artifact-cli/releases/download/v0.1.0/artifact-cli-installer.ps1 -OutFile artifact-cli-installer.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\artifact-cli-installer.ps1
+```
+
+インストール後は新しいターミナルで `artifact --version` を実行して確認します。
+
+miseを使う場合は `mise use -g github:taiga-tech/artifact-cli@0.1.0` で取得できます。アーカイブから手動で導入する場合は、自分のOSとCPUに合う `artifact-cli-<target>.tar.gz` または `artifact-cli-<target>.zip` を展開し、`artifact`（Windowsは `artifact.exe`）を実行します。Linuxはx64・arm64のmusl版です。バージョンはReleaseのタグに含まれ、アーカイブ名には含まれません。
+
+アーカイブのSHA-256は、Releaseに掲載される対応ファイル（`.sha256`）で照合できます。公開リポジトリのリリースでは `gh attestation verify` でビルド来歴も確認できます。検証コマンドは [docs/releasing.md](docs/releasing.md#sha-256の確認) を参照してください。
 
 ### エージェント用スキルを導入する
 
