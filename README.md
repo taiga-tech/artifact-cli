@@ -4,6 +4,8 @@
 
 CLIは既存のアクセストークンを読み取り、Artifact用のHTTP APIへ直接通信します。CLIはログイン処理、トークン更新、MCPサーバーを実装していません。
 
+> **ご利用前に**: このツールは非公式です。Anthropicとは無関係で、サポートも動作の保証もありません。Claude Codeがローカルに保存した認証情報を読み取り、公式に文書化されていない非公開APIを呼び出します。APIや認証情報の形式は予告なく変わり、動かなくなる場合があります。自分自身の認証情報にのみ使用し、他人の認証情報には使わないでください。利用はご自身の責任で行い、サービスの利用規約を確認してください。
+
 対象は作成元（Claude Code、チャット、Cowork、Designなど）を問わず、アカウントから見える全てのArtifactです。CLIは `https://claude.ai/artifact/<UUID>` 形式のURLを出力し、入力としてはUUID、ブラウザのアドレスバーに表示される短いID（例: `https://claude.ai/artifact/5M7UeXXcx16TP3vzVFNDzd`）、`https://claude.ai/artifact/<UUID>`、`https://claude.ai/code/artifact/<UUID>` を受け付けます。組織外で書かれた内容を含む共有Artifactは、サービスがClaude Code以外へ内容を返さないため、CLIでは読み取れません（`outside_content_restricted`）。
 
 ## 実装範囲と確認状況
@@ -36,11 +38,11 @@ artifact --version
 
 `cargo install` はインストール先を表示します。シェルが `artifact` を見つけられない場合、利用者はそのディレクトリを `PATH` に追加します。インストール前でも、利用者は `mise exec -- cargo run --locked -- --help` でヘルプを確認できます。
 
-このリポジトリは、GitHub Releases向けのビルド処理も含みます。公開先のリポジトリは固定していません。利用者がGitHubへ配置してリリースを作成した後、miseのGitHubバックエンドを利用できます。手順は [docs/releasing.md](docs/releasing.md) に記載しています。
+リリース版は [GitHub Releases](https://github.com/taiga-tech/artifact-cli/releases) で配布します。リリース版が存在する場合、miseのGitHubバックエンドで取得できます。手順は [docs/releasing.md](docs/releasing.md) に記載しています。
 
 ### 配布バイナリを使う
 
-GitHub Releases向けのアーカイブは、ビルド済みの実行ファイル、文書、サンプルを含みます。利用者は自分のOSとCPUに合うアーカイブを展開して実行します。
+GitHub Releases向けのアーカイブは、ビルド済みの実行ファイル、文書、サンプル、サードパーティのライセンス表記（`THIRD-PARTY-LICENSES.md`）を含みます。利用者は自分のOSとCPUに合うアーカイブを展開して実行します。
 
 ```bash
 ./artifact --version
@@ -237,6 +239,8 @@ mise run test
 mise run check
 mise run audit
 mise run deny
+mise run licenses
+mise run licenses:check
 mise run release
 ```
 
@@ -245,5 +249,7 @@ mise run release
 テストは仮の認証情報とローカルHTTPサーバーを使います。テストは実際のClaudeアカウントを必要としません。GitHub ActionsはLinux、Intel Mac、Windowsで整形・静的検査・テストを実行する構成です。リリース処理はLinuxとMacのARM64も含みます。
 
 `mise run audit` は固定した `cargo-audit 0.23.0` を使ってRustSecの脆弱性情報を確認します。`mise run deny` は `cargo-deny 0.22.2` と `deny.toml` を使って依存関係の方針を検査します。これらのタスクは検査ツールと脆弱性データベースの取得に通信を使用します。CIのLinuxジョブも同じ検査を実行します。確認手順と未確認の範囲は [docs/verification.md](docs/verification.md) に記載しています。
+
+`mise run licenses` は、実行ファイルへリンクする依存クレートのライセンス表記を `THIRD-PARTY-LICENSES.md` に生成します（`cargo-about 0.9.3`）。依存関係を変更したら、再生成してコミットしてください。`mise run licenses:check` は、ファイルが最新かを確認します。CIも同じ確認を実行します。
 
 このプロジェクトのライセンスは [MIT](LICENSE) です。

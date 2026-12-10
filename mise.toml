@@ -55,6 +55,19 @@ description = "Check dependency advisories, licenses and package sources"
 tools = { "cargo:cargo-deny" = "0.22.2" }
 run = "cargo deny check"
 
+[tasks.licenses]
+description = "Generate THIRD-PARTY-LICENSES.md for the linked dependencies"
+tools = { "cargo:cargo-about" = { version = "0.9.3", features = "cli" } }
+run = "cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.md"
+
+[tasks."licenses:check"]
+description = "Check that THIRD-PARTY-LICENSES.md is up to date"
+tools = { "cargo:cargo-about" = { version = "0.9.3", features = "cli" } }
+run = """
+cargo about generate --locked about.hbs -o "${TMPDIR:-/tmp}/third-party-licenses.check.md"
+diff -u THIRD-PARTY-LICENSES.md "${TMPDIR:-/tmp}/third-party-licenses.check.md"
+"""
+
 # Distribution
 
 [tasks.release]

@@ -62,7 +62,12 @@ jobs:
         run: |
           cargo "+$RUST_VERSION" install --locked cargo-audit --version 0.23.0
           cargo "+$RUST_VERSION" install --locked cargo-deny --version 0.22.2
+          cargo "+$RUST_VERSION" install --locked cargo-about --version 0.9.3 --features cli
       - name: Check vulnerability advisories
         run: cargo "+$RUST_VERSION" audit
       - name: Check dependency policy
         run: cargo "+$RUST_VERSION" deny check
+      - name: Check third-party license notices
+        run: |
+          cargo "+$RUST_VERSION" about generate --locked about.hbs -o "$RUNNER_TEMP/third-party-licenses.md"
+          diff -u THIRD-PARTY-LICENSES.md "$RUNNER_TEMP/third-party-licenses.md"

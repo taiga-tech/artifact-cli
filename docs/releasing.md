@@ -12,7 +12,7 @@ cargo test --locked
 
 CIはClaude Codeの実際の認証情報を必要としません。利用者はClaudeのトークンをGitHub Secretsへ登録する必要もありません。
 
-Linuxの依存関係検査ジョブは `cargo-audit 0.23.0` と `cargo-deny 0.22.2` をバージョン指定付きで導入し、`cargo audit` と `cargo deny check` を実行します。ローカルでは、利用者は `mise run audit` と `mise run deny` で同じ検査を実行できます。
+Linuxの依存関係検査ジョブは `cargo-audit 0.23.0`、`cargo-deny 0.22.2`、`cargo-about 0.9.3` をバージョン指定付きで導入し、`cargo audit` と `cargo deny check` を実行します。また、`THIRD-PARTY-LICENSES.md` を再生成して差分がないことを確認します。ローカルでは、利用者は `mise run audit` と `mise run deny` で同じ検査を実行できます。
 
 ## リリース
 
@@ -46,7 +46,7 @@ artifact-cli-v0.1.0-x86_64-pc-windows-msvc.zip
 SHA256SUMS
 ```
 
-アーカイブは実行ファイル、README、LICENSE、`docs/`、`examples/hello/` を含みます。文書とサンプルの相対パスはソースコード側と同じです。ワークフローはアーカイブごとのSHA-256と全アーキテクチャの一覧を生成します。
+アーカイブは実行ファイル、README、LICENSE、`THIRD-PARTY-LICENSES.md`、`docs/`、`examples/hello/` を含みます。`THIRD-PARTY-LICENSES.md` は依存クレートのライセンス表記で、`mise run licenses` が生成します。文書とサンプルの相対パスはソースコード側と同じです。ワークフローはアーカイブごとのSHA-256と全アーキテクチャの一覧を生成します。
 
 利用者は、対象アーカイブと対応する `.sha256` ファイルを同じディレクトリへ保存して確認できます。
 
@@ -63,15 +63,15 @@ GitHubの公式説明では、非公開・内部リポジトリのattestationは
 記録が存在する配布ファイルは、GitHub CLIで確認できます。
 
 ```bash
-gh attestation verify artifact-cli-v0.1.0-x86_64-apple-darwin.tar.gz --repo OWNER/REPOSITORY
+gh attestation verify artifact-cli-v0.1.0-x86_64-apple-darwin.tar.gz --repo taiga-tech/artifact-cli
 ```
 
 ## miseから取得する
 
-リリース作成後、利用者は実際の所有者とリポジトリ名に置き換えて実行します。
+リリース作成後、利用者は次のコマンドを実行します。
 
 ```bash
-mise use -g github:OWNER/REPOSITORY@0.1.0
+mise use -g github:taiga-tech/artifact-cli@0.1.0
 artifact --version
 ```
 
