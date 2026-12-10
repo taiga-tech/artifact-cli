@@ -62,6 +62,19 @@ miseを使う場合は `mise use -g github:taiga-tech/artifact-cli@0.1.0` で取
 
 アーカイブのSHA-256は、Releaseに掲載される対応ファイル（`.sha256`）で照合できます。公開リポジトリのリリースでは `gh attestation verify` でビルド来歴も確認できます。検証コマンドは [docs/releasing.md](docs/releasing.md#sha-256の確認) を参照してください。
 
+### パッケージマネージャーから導入する
+
+各配布先に正式版が公開された後は、次のコマンドで導入できます。
+
+| 配布先                               | コマンド                                   |
+| ------------------------------------ | ------------------------------------------ |
+| Homebrew（macOS・Linux）             | `brew install taiga-tech/tap/artifact-cli` |
+| npm                                  | `npm install -g @taiga-tech/artifact-cli`  |
+| crates.io（ソースからビルド）        | `cargo install artifact-cli --locked`      |
+| cargo-binstall（ビルド済みバイナリ） | `cargo binstall artifact-cli`              |
+
+npmはインストール時に対応するバイナリをダウンロードします。cargo-binstallには、crates.ioのクレートと同じバージョンのGitHub Releaseが必要です。導入後は `artifact --version` で確認できます。
+
 ### エージェント用スキルを導入する
 
 このリポジトリは、Codex・Claude Codeなどのエージェントが `artifact` を安全に操作するためのスキル `manage-claude-artifacts` を `.agents/skills/` に含みます。利用者は [skills CLI](https://github.com/vercel-labs/skills) で導入できます。スキルは `artifact` 実行ファイルを含まないため、上記の手順で別途インストールします。

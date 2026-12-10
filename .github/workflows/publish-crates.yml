@@ -1,0 +1,45 @@
+name: Publish to crates.io
+
+on:
+  workflow_call:
+    inputs:
+      plan:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: ${{ github.event_name == 'push' && github.ref_type == 'tag' && toJSON(fromJSON(inputs.plan).announcement_is_prerelease) == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the stable tag and publishing configuration
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, tomllib
+
+          package = tomllib.loads(pathlib.Path("Cargo.toml").read_text())["package"]
+          version = package["version"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) or os.environ["GITHUB_REF_NAME"] != f"v{version}":
+              raise SystemExit("crates.io publishing requires a matching stable version tag.")
+          if package.get("publish") is False:
+              raise SystemExit("crates.io publishing is disabled by Cargo.toml package.publish.")
+          PY
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Authenticate with crates.io
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish the crate
+        run: cargo +1.100.1 publish --locked
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}

@@ -38,6 +38,8 @@ mise exec -- dist plan --tag v0.1.0
 
 Linuxはx64・arm64ともにmuslへの静的リンクに切り替えました。macOSバイナリは署名・公証なしで配布します。
 
+GitHub Releaseの作成に成功すると、正式版タグではHomebrew tapとnpmの公開ジョブが実行されます。crates.ioのジョブには初回設定も必要です。distの `publish-prereleases = false` を明示し、3つの公開ジョブは `announcement_is_prerelease` が真偽値の `false` の場合だけ実行します。RCではGitHubのプレリリースと検証用アセットを作ります。
+
 ## 配布ファイル
 
 バージョンはReleaseのタグで指定します。アセット名は `artifact-cli-<target>.tar.gz`（Windowsは `.zip`）で、旧形式の `-v0.1.0-` 部分がなくなります。各アーカイブには実行ファイル、`README.md`、`LICENSE`、`THIRD-PARTY-LICENSES.md`、`docs/`、`examples/hello/` が入ります。tar.gzを展開すると同名のディレクトリができ、ZIPにはルートに実行ファイルが入ります。
@@ -46,7 +48,7 @@ Linuxはx64・arm64ともにmuslへの静的リンクに切り替えました。
 
 ### SHA-256の確認
 
-対象アーカイブと対応する `.sha256` ファイルを同じディレクトリに保存します。全アーカイブを取得した場合は一覧の `sha256.sum` も使えます。
+対象アーカイブと対応する `.sha256` ファイルを同じディレクトリに保存します。全アーカイブとnpmパッケージを取得した場合は、まとめて `sha256.sum` で照合できます。
 
 ```bash
 grep -v '^$' artifact-cli-x86_64-apple-darwin.tar.gz.sha256 | shasum -a 256 -c
@@ -72,9 +74,18 @@ mise use -g github:taiga-tech/artifact-cli@0.1.0
 artifact --version
 ```
 
+## 初回配布の手順
+
+1. **公開前の残件を確認する。** Issue #19に記録した旧PR参照の扱いを決め、リポジトリの公開とRCによる配布検証を行います。Homebrewとnpmが取得するアーカイブにはGitHub Releasesへの公開アクセスが必要です。 [Issue #19](https://github.com/taiga-tech/artifact-cli/issues/19)
+2. **Homebrew tapを用意する。** `taiga-tech/homebrew-tap` を公開リポジトリとして作成し、READMEで初期化します。tapだけを対象にしたfine-grained PATを発行し、リポジトリ権限 `Contents: Read and write` を付けます。配布元 `taiga-tech/artifact-cli` のActions Secret `HOMEBREW_TAP_TOKEN` に登録します。公開ジョブがtapのデフォルトブランチに `Formula/artifact-cli.rb` をpushできることを確認します。 [distのHomebrew設定](https://axodotdev.github.io/cargo-dist/book/installers/homebrew.html) · [GitHubのfine-grained PAT](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens)
+3. **npmのスコープと公開権限を確認する。** `@taiga-tech` で `@taiga-tech/artifact-cli` を公開できるアカウントを使います。dist 0.34.0の標準公開テンプレートはTrusted Publishingに対応しておらず、このワークフローでは `NPM_TOKEN` を使います。短い有効期限のgranular access tokenを作成し、`Packages and scopes` で対象スコープ、初回公開後は対象パッケージに絞ります。`Read and write (publish and stage)` と `Bypass 2FA` を設定し、組織管理権限は付けず、配布元リポジトリのActions Secret `NPM_TOKEN` に登録します。npmはgranular access tokenによる直接公開を2027年1月に終了する予定です。終了後の公開には、別途OIDC対応の公開ジョブか、ステージングと承認の手順が必要です。 [distのnpm設定](https://axodotdev.github.io/cargo-dist/book/installers/npm.html) · [npmのトークン仕様](https://docs.npmjs.com/about-access-tokens/#direct-publishing-is-being-deprecated) · [npmのTrusted Publishing](https://docs.npmjs.com/trusted-publishers/)
+4. **crates.ioへ初回公開する。** パッケージ名 `artifact-cli` の空きを直前に確認します。正式版の直前に `Cargo.toml` の `publish = false` を外し、初回は公開権限を持つ短命のAPIトークンで手元から公開します。初回用トークンはCIのSecretに登録せず、使用後に失効させます。初回のバージョンは同じ正式タグの配布アーカイブと対応させます。 [Cargo Bookの公開手順](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.ioの初回公開とTrusted Publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/#trusted-publishing)
+5. **次の正式版からcrates.ioのCI公開を有効にする。** 初回公開後、crates.ioのパッケージ設定でTrusted Publisherに所有者 `taiga-tech`、リポジトリ `artifact-cli`、呼び出し元ワークフロー `release.yml` を登録します。配布元のActions Variable `ENABLE_CRATES_IO_PUBLISH` を `true` にすると、それ以降の正式版で `publish-crates.yml` が実行されます。ジョブはOIDCで取得した一時トークンを使います。 [crates.ioのTrusted Publishing](https://crates.io/docs/trusted-publishing) · [GitHubの再利用ワークフローとOIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)
+6. **cargo-binstallからの導入を確認する。** crates.io上のcrateと同じバージョンのGitHub Releaseを用意してから、クリーンな環境で `cargo binstall artifact-cli` と `artifact --version` を確認します。Linuxのmuslアセットを直接確認する場合は、x64なら `--target x86_64-unknown-linux-musl`、arm64なら `--target aarch64-unknown-linux-musl` を指定できます。 [cargo-binstallのメタデータ仕様](https://github.com/cargo-bins/cargo-binstall/blob/main/SUPPORT.md)
+
 ## リリースワークフローの更新
 
-`allow-dirty = ["ci"]` で、生成後に適用したプロジェクト固有の検査とActionの固定を許可しています。テンプレートを比較する際は、作業ツリーの一時コピーで `allow-dirty` を外し、`mise exec -- dist generate --mode ci` を実行します。生成したファイルとの差分を確認し、設定の変更に対応する箇所を `release.yml` に反映します。タグ・同梱物の検査、各ターゲットのテスト、attestationの条件、配布前の検証、Release作成の保護を引き継ぎます。外部Actionの参照を追加・変更したら、コミットSHAに固定して検査します。
+`allow-dirty = ["ci"]` で、生成後に適用したプロジェクト固有の検査とActionの固定を許可しています。テンプレートを比較する際は、作業ツリーの一時コピーで `allow-dirty` を外し、`mise exec -- dist generate --mode ci` を実行します。生成したファイルとの差分を確認し、設定の変更に対応する箇所を `release.yml` に反映します。タグ・同梱物の検査、各ターゲットのテスト、attestationの条件、配布前の検証、Release作成の保護、正式版の公開ジョブとその起動条件を引き継ぎます。外部Actionの参照を追加・変更したら、コミットSHAに固定して検査します。
 
 ```bash
 mise exec -- pinact run .github/workflows/release.yml

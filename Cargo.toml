@@ -6,6 +6,7 @@ rust-version = "1.100"
 description = "A standalone CLI for Claude Code Artifacts using existing local credentials"
 license = "MIT"
 repository = "https://github.com/taiga-tech/artifact-cli"
+homepage = "https://github.com/taiga-tech/artifact-cli"
 readme = "README.md"
 keywords = ["claude", "artifacts", "cli"]
 categories = ["command-line-utilities"]
@@ -15,6 +16,16 @@ publish = false
 
 [package.metadata.dist]
 dist = true
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.tar.gz"
+pkg-fmt = "tgz"
+bin-dir = "{ name }-{ target }/{ bin }{ binary-ext }"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.zip"
+pkg-fmt = "zip"
+bin-dir = "{ bin }{ binary-ext }"
 
 [[bin]]
 name = "artifact"

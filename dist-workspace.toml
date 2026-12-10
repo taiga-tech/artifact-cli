@@ -13,7 +13,12 @@ targets = [
     "x86_64-unknown-linux-musl",
     "aarch64-unknown-linux-musl",
 ]
-installers = ["shell", "powershell"]
+installers = ["shell", "powershell", "homebrew", "npm"]
+tap = "taiga-tech/homebrew-tap"
+npm-scope = "@taiga-tech"
+publish-jobs = ["homebrew", "npm", "./publish-crates"]
+publish-prereleases = false
+github-custom-job-permissions = { publish-crates = { contents = "read", id-token = "write" } }
 install-updater = false
 checksum = "sha256"
 github-attestations = true
