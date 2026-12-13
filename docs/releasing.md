@@ -26,6 +26,8 @@ mise exec -- dist plan --tag v0.1.0
 
 `.github/workflows/release.yml` は `v*` タグのpushで実行されます。タグは `Cargo.toml` の `package.version` に `v` を付けた名前と完全に一致する必要があります。例えば `v0.1.0-rc.1` を使う場合、Cargoのバージョンも `0.1.0-rc.1` にします。
 
+`THIRD-PARTY-LICENSES.md` にはartifact-cli自身のバージョンも記載されます。`Cargo.toml` のバージョンを変えたら、`Cargo.lock` を更新し、`mise run licenses` で再生成して、3つのファイルを一緒にコミットします。
+
 ワークフローは各ターゲット向けに `cargo test --locked --target` を実行し、テストに成功した実行環境で配布用アーカイブを作ります。全ターゲットのビルドとチェックサムの照合に成功した後、`gh release create --verify-tag` でGitHub Releaseを作ります。同じタグのReleaseや下書きが見つかると公開処理は停止します。
 
 | 実行環境           | Rustターゲット               |

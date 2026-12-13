@@ -3567,7 +3567,7 @@ SOFTWARE.
 
 Used by:
 
-- artifact-cli 0.1.0 (https://github.com/taiga-tech/artifact-cli)
+- artifact-cli 0.1.0-rc.1 (https://github.com/taiga-tech/artifact-cli)
 
 ```text
 MIT License
