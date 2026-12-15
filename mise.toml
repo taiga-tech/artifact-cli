@@ -1,5 +1,7 @@
 [tools]
 rust = "1.100.1"
+"github:axodotdev/cargo-dist" = "0.34.0"
+"github:suzuki-shunsuke/pinact" = "5.0.2"
 
 # Development
 
@@ -42,8 +44,12 @@ run = "cargo fmt --all -- --check"
 # Checks
 
 [tasks.check]
-description = "Check formatting, lints and tests without rewriting files"
-depends = ["format:md:check", "format:rust:check", "lint", "test"]
+description = "Check formatting, lints, tests and action pins without rewriting files"
+depends = ["format:md:check", "format:rust:check", "lint", "test", "actions:check"]
+
+[tasks."actions:check"]
+description = "Check GitHub Actions are pinned to full commit SHAs"
+run = "pinact run --fix=false --no-api"
 
 [tasks.audit]
 description = "Check Cargo.lock against the RustSec advisory database"
@@ -54,6 +60,21 @@ run = "cargo audit"
 description = "Check dependency advisories, licenses and package sources"
 tools = { "cargo:cargo-deny" = "0.22.2" }
 run = "cargo deny check"
+
+[tasks.licenses]
+description = "Generate THIRD-PARTY-LICENSES.md for the linked dependencies"
+tools = { "cargo:cargo-about" = { version = "0.9.3", features = "cli" } }
+run = "cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.md"
+
+[tasks."licenses:check"]
+description = "Check that THIRD-PARTY-LICENSES.md is up to date"
+tools = { "cargo:cargo-about" = { version = "0.9.3", features = "cli" } }
+run = """
+generated="$(mktemp)"
+trap 'rm -f "$generated"' EXIT
+cargo about generate --locked about.hbs -o "$generated"
+diff -u THIRD-PARTY-LICENSES.md "$generated"
+"""
 
 # Distribution
 

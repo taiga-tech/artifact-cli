@@ -4,6 +4,8 @@
 
 CLIは既存のアクセストークンを読み取り、Artifact用のHTTP APIへ直接通信します。CLIはログイン処理、トークン更新、MCPサーバーを実装していません。
 
+> **ご利用前に**: このツールは非公式です。Anthropicとは無関係で、サポートも動作の保証もありません。Claude Codeがローカルに保存した認証情報を読み取り、公式に文書化されていない非公開APIを呼び出します。APIや認証情報の形式は予告なく変わり、動かなくなる場合があります。自分自身の認証情報にのみ使用し、他人の認証情報には使わないでください。利用はご自身の責任で行い、サービスの利用規約を確認してください。
+
 対象は作成元（Claude Code、チャット、Cowork、Designなど）を問わず、アカウントから見える全てのArtifactです。CLIは `https://claude.ai/artifact/<UUID>` 形式のURLを出力し、入力としてはUUID、ブラウザのアドレスバーに表示される短いID（例: `https://claude.ai/artifact/5M7UeXXcx16TP3vzVFNDzd`）、`https://claude.ai/artifact/<UUID>`、`https://claude.ai/code/artifact/<UUID>` を受け付けます。組織外で書かれた内容を含む共有Artifactは、サービスがClaude Code以外へ内容を返さないため、CLIでは読み取れません（`outside_content_restricted`）。
 
 ## 実装範囲と確認状況
@@ -36,18 +38,42 @@ artifact --version
 
 `cargo install` はインストール先を表示します。シェルが `artifact` を見つけられない場合、利用者はそのディレクトリを `PATH` に追加します。インストール前でも、利用者は `mise exec -- cargo run --locked -- --help` でヘルプを確認できます。
 
-このリポジトリは、GitHub Releases向けのビルド処理も含みます。公開先のリポジトリは固定していません。利用者がGitHubへ配置してリリースを作成した後、miseのGitHubバックエンドを利用できます。手順は [docs/releasing.md](docs/releasing.md) に記載しています。
+### リリース版をインストールする
 
-### 配布バイナリを使う
+[GitHub Releases](https://github.com/taiga-tech/artifact-cli/releases) から、利用するバージョンのインストーラまたはアーカイブを取得します。リリースが公開されている場合は、以下のURLの `v0.1.0` を対象バージョンのタグに置き換えて実行できます。
 
-GitHub Releases向けのアーカイブは、ビルド済みの実行ファイル、文書、サンプルを含みます。利用者は自分のOSとCPUに合うアーカイブを展開して実行します。
+macOS・Linux
 
 ```bash
-./artifact --version
-./artifact doctor
+curl --proto '=https' --tlsv1.2 -fL -o artifact-cli-installer.sh https://github.com/taiga-tech/artifact-cli/releases/download/v0.1.0/artifact-cli-installer.sh
+sh ./artifact-cli-installer.sh
 ```
 
-Windows用の実行ファイル名は `artifact.exe` です。シェルの検索対象に配置した場合、利用者は以後の例にある `artifact` コマンドを使用できます。miseによるリリース版の導入とチェックサム確認は [docs/releasing.md](docs/releasing.md) に記載しています。
+Windows（PowerShell）
+
+```powershell
+Invoke-WebRequest -Uri https://github.com/taiga-tech/artifact-cli/releases/download/v0.1.0/artifact-cli-installer.ps1 -OutFile artifact-cli-installer.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\artifact-cli-installer.ps1
+```
+
+インストール後は新しいターミナルで `artifact --version` を実行して確認します。
+
+miseを使う場合は `mise use -g github:taiga-tech/artifact-cli@0.1.0` で取得できます。アーカイブから手動で導入する場合は、自分のOSとCPUに合う `artifact-cli-<target>.tar.gz` または `artifact-cli-<target>.zip` を展開し、`artifact`（Windowsは `artifact.exe`）を実行します。Linuxはx64・arm64のmusl版です。バージョンはReleaseのタグに含まれ、アーカイブ名には含まれません。
+
+アーカイブのSHA-256は、Releaseに掲載される対応ファイル（`.sha256`）で照合できます。公開リポジトリのリリースでは `gh attestation verify` でビルド来歴も確認できます。検証コマンドは [docs/releasing.md](docs/releasing.md#sha-256の確認) を参照してください。
+
+### パッケージマネージャーから導入する
+
+各配布先に正式版が公開された後は、次のコマンドで導入できます。
+
+| 配布先                               | コマンド                                   |
+| ------------------------------------ | ------------------------------------------ |
+| Homebrew（macOS・Linux）             | `brew install taiga-tech/tap/artifact-cli` |
+| npm                                  | `npm install -g @taiga-tech/artifact-cli`  |
+| crates.io（ソースからビルド）        | `cargo install artifact-cli --locked`      |
+| cargo-binstall（ビルド済みバイナリ） | `cargo binstall artifact-cli`              |
+
+npmはインストール時に対応するバイナリをダウンロードします。cargo-binstallには、crates.ioのクレートと同じバージョンのGitHub Releaseが必要です。導入後は `artifact --version` で確認できます。
 
 ### エージェント用スキルを導入する
 
@@ -237,6 +263,8 @@ mise run test
 mise run check
 mise run audit
 mise run deny
+mise run licenses
+mise run licenses:check
 mise run release
 ```
 
@@ -245,5 +273,7 @@ mise run release
 テストは仮の認証情報とローカルHTTPサーバーを使います。テストは実際のClaudeアカウントを必要としません。GitHub ActionsはLinux、Intel Mac、Windowsで整形・静的検査・テストを実行する構成です。リリース処理はLinuxとMacのARM64も含みます。
 
 `mise run audit` は固定した `cargo-audit 0.23.0` を使ってRustSecの脆弱性情報を確認します。`mise run deny` は `cargo-deny 0.22.2` と `deny.toml` を使って依存関係の方針を検査します。これらのタスクは検査ツールと脆弱性データベースの取得に通信を使用します。CIのLinuxジョブも同じ検査を実行します。確認手順と未確認の範囲は [docs/verification.md](docs/verification.md) に記載しています。
+
+`mise run licenses` は、実行ファイルへリンクする依存クレートのライセンス表記を `THIRD-PARTY-LICENSES.md` に生成します（`cargo-about 0.9.3`）。依存関係を変更したら、再生成してコミットしてください。`mise run licenses:check` は、ファイルが最新かを確認します。CIも同じ確認を実行します。
 
 このプロジェクトのライセンスは [MIT](LICENSE) です。

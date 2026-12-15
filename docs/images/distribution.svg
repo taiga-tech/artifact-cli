@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1040 640" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="distribution-title distribution-desc" width="1040" height="640">
+<title id="distribution-title">artifact-cli の配布経路と進捗</title>
+<desc id="distribution-desc">タグのpushからcargo-distのビルド、GitHub Releasesを経て、インストーラ、mise、Homebrew、npm、crates.ioへ配る流れと、各経路とフェーズの実装状況を示す。</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#f5f5f5"/>
+<rect x="728" y="32" width="272" height="440" rx="8" fill="#2d3142" fill-opacity="0.02" stroke="#2d3142" stroke-opacity="0.10" stroke-width="0.8"/>
+<rect x="744" y="36" width="80" height="16" rx="2" fill="#f5f5f5"/>
+<text x="784" y="48" fill="#5a6580" font-size="12" font-weight="500" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif" text-anchor="middle">利用者の入口</text>
+<path d="M208,260 H264" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M448,260 H504" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M672,232 H684 Q692,232 692,224 V108 Q692,100 700,100 H752" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M672,244 H704 Q712,244 712,236 V188 Q712,180 720,180 H752" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M672,260 H752" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M672,276 H704 Q712,276 712,284 V332 Q712,340 720,340 H752" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M672,288 H684 Q692,288 692,296 V412 Q692,420 700,420 H752" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="40" y="224" width="168" height="72" rx="6" fill="#f5f5f5"/>
+<rect x="40" y="224" width="168" height="72" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+<rect x="48" y="230" width="52" height="12" rx="2" fill="none" stroke="#5a6580" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="74.0" y="239" fill="#5a6580" font-size="7" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle" letter-spacing="0.08em">TRIGGER</text>
+<text x="124.0" y="268" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif" text-anchor="middle">バージョンタグ</text>
+<text x="124.0" y="286" fill="#4f5d75" font-size="9" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle">git tag v0.1.0</text>
+<rect x="264" y="224" width="184" height="72" rx="6" fill="#f5f5f5"/>
+<rect x="264" y="224" width="184" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<rect x="272" y="230" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="290.0" y="239" fill="#5a6580" font-size="7" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle" letter-spacing="0.08em">DONE</text>
+<text x="356.0" y="268" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif" text-anchor="middle">cargo-dist</text>
+<text x="356.0" y="286" fill="#4f5d75" font-size="9" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle">build + test x 5 targets</text>
+<rect x="504" y="220" width="168" height="80" rx="6" fill="#f5f5f5"/>
+<rect x="504" y="220" width="168" height="80" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<rect x="512" y="226" width="36" height="12" rx="2" fill="none" stroke="#bf4520" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="530.0" y="235" fill="#5a6580" font-size="7" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle" letter-spacing="0.08em">DONE</text>
+<text x="588.0" y="266" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif" text-anchor="middle">GitHub Releases</text>
+<text x="588.0" y="284" fill="#4f5d75" font-size="9" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle">archive · sha256 · attest</text>
+<rect x="752" y="68" width="224" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="752" y="68" width="224" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<rect x="760" y="74" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="778.0" y="83" fill="#5a6580" font-size="7" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle" letter-spacing="0.08em">DONE</text>
+<text x="864.0" y="104" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif" text-anchor="middle">インストーラ</text>
+<text x="864.0" y="122" fill="#4f5d75" font-size="9" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle">installer.sh / installer.ps1</text>
+<rect x="752" y="148" width="224" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="752" y="148" width="224" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<rect x="760" y="154" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="778.0" y="163" fill="#5a6580" font-size="7" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle" letter-spacing="0.08em">DONE</text>
+<text x="864.0" y="184" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif" text-anchor="middle">mise</text>
+<text x="864.0" y="202" fill="#4f5d75" font-size="9" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle">github:taiga-tech/artifact-cli</text>
+<rect x="752" y="228" width="224" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="752" y="228" width="224" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<rect x="760" y="234" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="778.0" y="243" fill="#5a6580" font-size="7" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle" letter-spacing="0.08em">DONE</text>
+<text x="864.0" y="264" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif" text-anchor="middle">Homebrew</text>
+<text x="864.0" y="282" fill="#4f5d75" font-size="9" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle">taiga-tech/homebrew-tap</text>
+<rect x="752" y="308" width="224" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="752" y="308" width="224" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<rect x="760" y="314" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="778.0" y="323" fill="#5a6580" font-size="7" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle" letter-spacing="0.08em">DONE</text>
+<text x="864.0" y="344" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif" text-anchor="middle">npm</text>
+<text x="864.0" y="362" fill="#4f5d75" font-size="9" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle">@taiga-tech/artifact-cli</text>
+<rect x="752" y="388" width="224" height="64" rx="6" fill="#f5f5f5"/>
+<rect x="752" y="388" width="224" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<rect x="760" y="394" width="36" height="12" rx="2" fill="none" stroke="#2d3142" stroke-opacity="0.5" stroke-width="0.8"/>
+<text x="778.0" y="403" fill="#5a6580" font-size="7" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle" letter-spacing="0.08em">DONE</text>
+<text x="864.0" y="424" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif" text-anchor="middle">crates.io / binstall</text>
+<text x="864.0" y="442" fill="#4f5d75" font-size="9" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" text-anchor="middle">cargo install artifact-cli</text>
+<line x1="40" y1="488" x2="1000" y2="488" stroke="#2d3142" stroke-opacity="0.10" stroke-width="0.8"/>
+<text x="40" y="508" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">進捗</text>
+<rect x="40" y="516" width="148" height="44" rx="6" fill="#f5f5f5"/>
+<rect x="40" y="516" width="148" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="50" y="532" fill="#5a6580" font-size="8" font-weight="500" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" letter-spacing="0.1em">PHASE 0 · DONE</text>
+<text x="50" y="550" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">判断</text>
+<rect x="202" y="516" width="148" height="44" rx="6" fill="#f5f5f5"/>
+<rect x="202" y="516" width="148" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="212" y="532" fill="#5a6580" font-size="8" font-weight="500" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" letter-spacing="0.1em">PHASE 1 · DONE</text>
+<text x="212" y="550" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">公開前の準備</text>
+<rect x="364" y="516" width="148" height="44" rx="6" fill="#f5f5f5"/>
+<rect x="364" y="516" width="148" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="374" y="532" fill="#5a6580" font-size="8" font-weight="500" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" letter-spacing="0.1em">PHASE 2 · DONE</text>
+<text x="374" y="550" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">cargo-dist の導入</text>
+<rect x="526" y="516" width="148" height="44" rx="6" fill="#f5f5f5"/>
+<rect x="526" y="516" width="148" height="44" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="536" y="532" fill="#5a6580" font-size="8" font-weight="500" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" letter-spacing="0.1em">PHASE 3 · DONE</text>
+<text x="536" y="550" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">配布経路の追加</text>
+<rect x="688" y="516" width="148" height="44" rx="6" fill="#f5f5f5"/>
+<rect x="688" y="516" width="148" height="44" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="698" y="532" fill="#bf4520" font-size="8" font-weight="500" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" letter-spacing="0.1em">PHASE 4 · NOW</text>
+<text x="698" y="550" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">検証</text>
+<rect x="850" y="516" width="148" height="44" rx="6" fill="#f5f5f5"/>
+<rect x="850" y="516" width="148" height="44" rx="6" fill="rgba(45,49,66,0.02)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="860" y="532" fill="#5a6580" font-size="8" font-weight="500" font-family="'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace" letter-spacing="0.1em">PHASE 5 · TODO</text>
+<text x="860" y="550" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">文書</text>
+<line x1="40" y1="580" x2="1000" y2="580" stroke="#2d3142" stroke-opacity="0.10" stroke-width="0.8"/>
+<rect x="40" y="596" width="24" height="12" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+<text x="72" y="606" fill="#4f5d75" font-size="12" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">設定済み（公開と動作確認は Phase 4）</text>
+<rect x="320" y="596" width="24" height="12" rx="2" fill="rgba(45,49,66,0.02)" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="352" y="606" fill="#4f5d75" font-size="12" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">未着手</text>
+<rect x="560" y="596" width="24" height="12" rx="2" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+<text x="592" y="606" fill="#4f5d75" font-size="12" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">起点</text>
+<rect x="720" y="596" width="24" height="12" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+<text x="752" y="606" fill="#4f5d75" font-size="12" font-family="'Geist','Hiragino Sans','Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic','Meiryo',system-ui,sans-serif">焦点（配布の中心・作業中）</text>
+</svg>

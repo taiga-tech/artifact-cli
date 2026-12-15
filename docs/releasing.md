@@ -2,7 +2,7 @@
 
 ## CI
 
-`.github/workflows/ci.yml` はPull Requestと `main` へのpushで実行します。Pull Requestを作っていないブランチでは自動実行しないため、必要な場合は手動で実行します（`gh workflow run ci.yml --ref ブランチ名`）。同じPull Requestへ新しいpushがあると、実行中の古いCIを中止します。`main` のCIは中止しません。CIはRust 1.100.1を指定し、次のコマンドをLinux、Intel Mac、Windowsで実行します。
+`.github/workflows/ci.yml` はPull Requestと `main` へのpushで実行します。Pull Requestを作っていないブランチでは、必要に応じて手動で実行できます（`gh workflow run ci.yml --ref ブランチ名`）。同じPull Requestへ新しいpushがあると、実行中の古いCIを中止します。CIはRust 1.100.1を使い、Linux、Intel Mac、Windowsで次のコマンドを実行します。
 
 ```bash
 cargo fmt --all -- --check
@@ -10,82 +10,100 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 ```
 
-CIはClaude Codeの実際の認証情報を必要としません。利用者はClaudeのトークンをGitHub Secretsへ登録する必要もありません。
+Linuxでは `cargo-audit 0.23.0` と `cargo-deny 0.22.2` で依存関係を検査し、`cargo-about 0.9.3` で `THIRD-PARTY-LICENSES.md` を再生成して差分を確認します。ローカルでは `mise run audit`、`mise run deny`、`mise run licenses:check` を使えます。CIのテストはダミーの認証情報とローカルHTTPフィクスチャを使います。
 
-Linuxの依存関係検査ジョブは `cargo-audit 0.23.0` と `cargo-deny 0.22.2` をバージョン指定付きで導入し、`cargo audit` と `cargo deny check` を実行します。ローカルでは、利用者は `mise run audit` と `mise run deny` で同じ検査を実行できます。
+Actionsの固定漏れは `mise run actions:check` で検出します。miseで固定したpinactが、外部Actionの `uses` にフルコミットSHA（40文字）が使われていることを、ネットワークアクセスなしで確認します。`# v7.0.1` のようなバージョンコメントがSHAと一致するかは確認しないので、Actionを更新するときは、公式のタグと照合してください。
 
-## リリース
+## リリース前の確認
 
-`.github/workflows/release.yml` は `v*` 形式のタグがpushされた場合に実行します。ワークフローはタグ名と `Cargo.toml` のバージョンの一致を確認します。例えば `version = "0.1.0"` に対応するタグ名は `v0.1.0` です。
-
-利用者がリリースを作成する場合のコマンド:
+miseと `dist-workspace.toml` の両方でcargo-dist 0.34.0を固定しています。Rustは `mise.toml` と同じ1.100.1をリリースでも使います。タグ作成前に、`Cargo.toml` のバージョンに対応するタグ名を `dist plan` に渡して確認できます。
 
 ```bash
-git tag v0.1.0
-git push origin v0.1.0
+mise install
+mise run check
+mise exec -- dist plan --tag v0.1.0
 ```
 
-この操作により、ワークフローはビルドとテストに成功したアーカイブをGitHub Releaseとして公開します。既存のリリースは上書きしません。
+`.github/workflows/release.yml` は `v*` タグのpushで実行されます。タグは `Cargo.toml` の `package.version` に `v` を付けた名前と完全に一致する必要があります。例えば `v0.1.0-rc.1` を使う場合、Cargoのバージョンも `0.1.0-rc.1` にします。
 
-| 実行環境           | Rustターゲット              |
-| ------------------ | --------------------------- |
-| `ubuntu-24.04`     | `x86_64-unknown-linux-gnu`  |
-| `ubuntu-24.04-arm` | `aarch64-unknown-linux-gnu` |
-| `macos-15-intel`   | `x86_64-apple-darwin`       |
-| `macos-15`         | `aarch64-apple-darwin`      |
-| `windows-2025`     | `x86_64-pc-windows-msvc`    |
+`THIRD-PARTY-LICENSES.md` にはartifact-cli自身のバージョンも記載されます。`Cargo.toml` のバージョンを変えたら、`Cargo.lock` を更新し、`mise run licenses` で再生成して、3つのファイルを一緒にコミットします。
 
-各ジョブは対象アーキテクチャの実行環境上でテストとビルドを行います。実行環境のラベルは [GitHub公式の一覧](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) で確認しています。LinuxバイナリはGNU libc向けです。macOSバイナリにはAppleの署名や公証を付けません。
+ワークフローは各ターゲット向けに `cargo test --locked --target` を実行し、テストに成功した実行環境で配布用アーカイブを作ります。全ターゲットのビルドとチェックサムの照合に成功した後、`gh release create --verify-tag` でGitHub Releaseを作ります。同じタグのReleaseや下書きが見つかると公開処理は停止します。
 
-配布ファイル名の例:
+| 実行環境           | Rustターゲット               |
+| ------------------ | ---------------------------- |
+| `ubuntu-24.04`     | `x86_64-unknown-linux-musl`  |
+| `ubuntu-24.04-arm` | `aarch64-unknown-linux-musl` |
+| `macos-15-intel`   | `x86_64-apple-darwin`        |
+| `macos-15`         | `aarch64-apple-darwin`       |
+| `windows-2025`     | `x86_64-pc-windows-msvc`     |
 
-```text
-artifact-cli-v0.1.0-x86_64-apple-darwin.tar.gz
-artifact-cli-v0.1.0-x86_64-apple-darwin.tar.gz.sha256
-artifact-cli-v0.1.0-x86_64-pc-windows-msvc.zip
-SHA256SUMS
-```
+Linuxはx64・arm64ともにmuslへの静的リンクに切り替えました。macOSバイナリは署名・公証なしで配布します。
 
-アーカイブは実行ファイル、README、LICENSE、`docs/`、`examples/hello/` を含みます。文書とサンプルの相対パスはソースコード側と同じです。ワークフローはアーカイブごとのSHA-256と全アーキテクチャの一覧を生成します。
+GitHub Releaseの作成に成功すると、正式版タグではHomebrew tapとnpmとcrates.ioの公開ジョブが実行されます。各ジョブは、配布元のActions Variableが `true` の場合だけ実行されます。Homebrewは `ENABLE_HOMEBREW_PUBLISH`、npmは `ENABLE_NPM_PUBLISH`、crates.ioは `ENABLE_CRATES_IO_PUBLISH` です。Variableがない場合、ジョブはスキップされ、Releaseだけが公開されます。distの `publish-prereleases = false` を明示し、3つの公開ジョブは `announcement_is_prerelease` が真偽値の `false` の場合だけ実行します。RCではGitHubのプレリリースと検証用アセットを作ります。
 
-利用者は、対象アーカイブと対応する `.sha256` ファイルを同じディレクトリへ保存して確認できます。
+## 配布ファイル
+
+バージョンはReleaseのタグで指定します。アセット名は `artifact-cli-<target>.tar.gz`（Windowsは `.zip`）で、旧形式の `-v0.1.0-` 部分がなくなります。各アーカイブには実行ファイル、`README.md`、`LICENSE`、`THIRD-PARTY-LICENSES.md`、`docs/`、`examples/hello/` が入ります。tar.gzを展開すると同名のディレクトリができ、ZIPにはルートに実行ファイルが入ります。
+
+`artifact-cli-installer.sh` はmacOS・Linux用、`artifact-cli-installer.ps1` はWindows用です。実行すると対象アーカイブを取得し、`artifact` を利用者の環境へインストールします。
+
+### SHA-256の確認
+
+対象アーカイブと対応する `.sha256` ファイルを同じディレクトリに保存します。全アーカイブとnpmパッケージを取得した場合は、まとめて `sha256.sum` で照合できます。
 
 ```bash
-shasum -a 256 -c artifact-cli-v0.1.0-x86_64-apple-darwin.tar.gz.sha256
+grep -v '^$' artifact-cli-x86_64-apple-darwin.tar.gz.sha256 | shasum -a 256 -c
+grep -v '^$' sha256.sum | shasum -a 256 -c
 ```
 
-## ビルド来歴
+Windowsでは `Get-FileHash -Algorithm SHA256 .\artifact-cli-x86_64-pc-windows-msvc.zip` の結果を対応する `.sha256` の値と比較します。
 
-公開リポジトリでは、ワークフローは `actions/attest` によりビルド来歴を記録します。非公開リポジトリでは、この処理は既定で実行しません。
+### ビルド来歴の確認
 
-GitHubの公式説明では、非公開・内部リポジトリのattestationはEnterprise Cloud向けです。対象の契約を利用する場合、管理者はRepository Variableの `ENABLE_PRIVATE_ATTESTATIONS` に `true` を設定できます。[actions/attestの公式説明](https://github.com/actions/attest/tree/1e69f48acb82d1966a394da916b4c1698aa569d6)
-
-記録が存在する配布ファイルは、GitHub CLIで確認できます。
+公開リポジトリでは、各ターゲットのアーカイブと対応する `.sha256` を `actions/attest` でattestします。非公開リポジトリでは既定でスキップします。対応するGitHub Enterprise Cloud契約がある場合は、従来どおりRepository Variableの `ENABLE_PRIVATE_ATTESTATIONS` を `true` に設定できます。
 
 ```bash
-gh attestation verify artifact-cli-v0.1.0-x86_64-apple-darwin.tar.gz --repo OWNER/REPOSITORY
+gh attestation verify artifact-cli-x86_64-apple-darwin.tar.gz --repo taiga-tech/artifact-cli
 ```
 
 ## miseから取得する
 
-リリース作成後、利用者は実際の所有者とリポジトリ名に置き換えて実行します。
+リリース作成後はmiseのGitHubバックエンドでも取得できます。非公開リポジトリへは、アクセス権があるGitHubアカウントでmiseが参照できる認証を設定します。
 
 ```bash
-mise use -g github:OWNER/REPOSITORY@0.1.0
+mise use -g github:taiga-tech/artifact-cli@0.1.0
 artifact --version
 ```
 
-miseのGitHubバックエンドはGitHub Releasesのアーカイブから実行環境に合うファイルを選択します。CLIはRustのターゲット名をファイル名に含めています。非公開リポジトリの場合、利用者はmiseが参照できるGitHubの認証を設定します。[mise公式GitHubバックエンド](https://mise.jdx.dev/dev-tools/backends/github.html)
+## 初回配布の手順
 
-## GitHub Actionsの固定値
+1. **公開前の残件を確認する。** リポジトリを公開し、RCによる配布検証を行います。残りの作業はIssue #19で管理します。Homebrewとnpmが取得するアーカイブにはGitHub Releasesへの公開アクセスが必要です。 [Issue #19](https://github.com/taiga-tech/artifact-cli/issues/19)
+2. **Homebrew tapとGitHub Appを用意する。** `taiga-tech/homebrew-tap` を公開リポジトリとして作成し、READMEで初期化します。続いて、tapへの書き込みに使うGitHub Appを作ります。 [distのHomebrew設定](https://axodotdev.github.io/cargo-dist/book/installers/homebrew.html) · [actions/create-github-app-token](https://github.com/actions/create-github-app-token)
+   - Settings → Developer settings → GitHub Apps → New GitHub App で作成します。WebhookのActiveは外し、Repository permissionsは `Contents: Read and write` だけを付けます。インストール先は自分のアカウントに限定します。
+   - Appの画面でPrivate keyを生成し、Install Appで `homebrew-tap` だけにインストールします。
+   - 配布元 `taiga-tech/artifact-cli` に、Actions Variable `HOMEBREW_TAP_APP_CLIENT_ID`（AppのClient ID）と、Actions Secret `HOMEBREW_TAP_APP_PRIVATE_KEY`（`.pem` の内容全体）を登録します。登録後、ダウンロードした `.pem` を削除します。
+   - 公開ジョブは、実行のたびに `homebrew-tap` の `Contents` だけに書き込める短命のトークンを発行します。tapのデフォルトブランチに `Formula/artifact-cli.rb` をpushできるように、ブランチ保護を設定しないでください。
+   - 正式タグの直前に、配布元のActions Variable `ENABLE_HOMEBREW_PUBLISH` を `true` にします。
+   - 公開ジョブのトークン発行は、`release.yml` の手編集です。`dist generate` で再生成した場合は、この手順とコミットハッシュ固定を入れ直してください。
+3. **npmのTrusted Publishingを設定する。** `@taiga-tech` で `@taiga-tech/artifact-cli` を公開できるアカウントを使います。公開ジョブは、トークンを使わず、OIDCでnpmに認証します。dist 0.34.0の標準テンプレートは `NPM_TOKEN` を使うため、`release.yml` の `publish-npm` を手編集しています。
+   - パッケージがnpmにない間は、Trusted Publisherを設定できないと考えられます。初回は、リリースの `artifact-cli-npm-package.tar.gz`（RCなど）を手元から `npm publish --access public --tag next` で公開します。
+   - npmのパッケージ設定で、Trusted Publisherに GitHub Actions を選びます。Organization or user は `taiga-tech`、Repository は `artifact-cli`、Workflow filename は `release.yml` です。実際に `npm publish` を実行するジョブではなく、呼び出し元の `release.yml` を登録します。
+   - 許可する操作で `npm publish` を選びます。選ばないと `npm stage publish` だけが許可され、公開ジョブが失敗します。
+   - 設定から2日以内に最初の公開を成功させます。過ぎると設定が失効するので、正式タグの直前に設定します。
+   - 公開ジョブは `id-token: write` 権限を持ち、npm 11.5.1以上を確認してから公開します。Node 24系のnpmがこの条件を満たします。
+   - npmは、provenance（ビルド来歴）を自動で付けます。パッケージの `repository.url` はGitHubのリポジトリと一致している必要があります。
+   - 設定後は、npmの公開設定で「2要素認証を必須にし、トークンを許可しない」を選べます。 [distのnpm設定](https://axodotdev.github.io/cargo-dist/book/installers/npm.html) · [npmのTrusted Publishing](https://docs.npmjs.com/trusted-publishers/) · [npmのトークン仕様](https://docs.npmjs.com/about-access-tokens/#direct-publishing-is-being-deprecated)
+   - Trusted Publisherを登録したら、正式タグの直前に、配布元のActions Variable `ENABLE_NPM_PUBLISH` を `true` にします。
+4. **crates.ioへ初回公開する。** パッケージ名 `artifact-cli` の空きを直前に確認します。正式版の直前に `Cargo.toml` の `publish = false` を外し、初回は公開権限を持つ短命のAPIトークンで手元から公開します。初回用トークンはCIのSecretに登録せず、使用後に失効させます。初回のバージョンは同じ正式タグの配布アーカイブと対応させます。 [Cargo Bookの公開手順](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.ioの初回公開とTrusted Publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/#trusted-publishing)
+5. **次の正式版からcrates.ioのCI公開を有効にする。** 初回公開後、crates.ioのパッケージ設定でTrusted Publisherに所有者 `taiga-tech`、リポジトリ `artifact-cli`、呼び出し元ワークフロー `release.yml` を登録します。配布元のActions Variable `ENABLE_CRATES_IO_PUBLISH` を `true` にすると、それ以降の正式版で `publish-crates.yml` が実行されます。ジョブはOIDCで取得した一時トークンを使います。 [crates.ioのTrusted Publishing](https://crates.io/docs/trusted-publishing) · [GitHubの再利用ワークフローとOIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)
+6. **cargo-binstallからの導入を確認する。** crates.io上のcrateと同じバージョンのGitHub Releaseを用意してから、クリーンな環境で `cargo binstall artifact-cli` と `artifact --version` を確認します。Linuxのmuslアセットを直接確認する場合は、x64なら `--target x86_64-unknown-linux-musl`、arm64なら `--target aarch64-unknown-linux-musl` を指定できます。 [cargo-binstallのメタデータ仕様](https://github.com/cargo-bins/cargo-binstall/blob/main/SUPPORT.md)
 
-2026-11-30に公式リポジトリのリリースとGit参照を照合しました。ワークフローは以下のコミットを指定します。
+## リリースワークフローの更新
 
-| Action                      | 確認したリリース                                                           | コミット                                   |
-| --------------------------- | -------------------------------------------------------------------------- | ------------------------------------------ |
-| `actions/checkout`          | [v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1)          | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
-| `actions/upload-artifact`   | [v7.0.2](https://github.com/actions/upload-artifact/releases/tag/v7.0.2)   | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
-| `actions/download-artifact` | [v8.0.2](https://github.com/actions/download-artifact/releases/tag/v8.0.2) | `9000827ccba6bdab643e8b6fd33ac0654aef8333` |
-| `actions/attest`            | [v4.2.2](https://github.com/actions/attest/releases/tag/v4.2.2)            | `1e69f48acb82d1966a394da916b4c1698aa569d6` |
+`allow-dirty = ["ci"]` で、生成後に適用したプロジェクト固有の検査とActionの固定を許可しています。テンプレートを比較する際は、作業ツリーの一時コピーで `allow-dirty` を外し、`mise exec -- dist generate --mode ci` を実行します。生成したファイルとの差分を確認し、設定の変更に対応する箇所を `release.yml` に反映します。タグ・同梱物の検査、各ターゲットのテスト、attestationの条件、配布前の検証、Release作成の保護、正式版の公開ジョブとその起動条件を引き継ぎます。外部Actionの参照を追加・変更したら、コミットSHAに固定して検査します。
 
-メンテナンス時、利用者は変更内容を確認してコミットを更新します。ワークフローは可変のメジャーバージョンタグを実行しません。
+```bash
+mise exec -- pinact run .github/workflows/release.yml
+mise run actions:check
+```

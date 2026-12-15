@@ -1,11 +1,31 @@
 [package]
 name = "artifact-cli"
-version = "0.1.0"
+version = "0.1.0-rc.1"
 edition = "2021"
 rust-version = "1.100"
 description = "A standalone CLI for Claude Code Artifacts using existing local credentials"
 license = "MIT"
+repository = "https://github.com/taiga-tech/artifact-cli"
+homepage = "https://github.com/taiga-tech/artifact-cli"
+readme = "README.md"
+keywords = ["claude", "artifacts", "cli"]
+categories = ["command-line-utilities"]
+include = ["src/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
+# crates.ioへ公開する時にこの行を削除する。公開は取り消せない。
 publish = false
+
+[package.metadata.dist]
+dist = true
+
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.tar.gz"
+pkg-fmt = "tgz"
+bin-dir = "{ name }-{ target }/{ bin }{ binary-ext }"
+
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }.zip"
+pkg-fmt = "zip"
+bin-dir = "{ bin }{ binary-ext }"
 
 [[bin]]
 name = "artifact"
@@ -42,3 +62,7 @@ codegen-units = 1
 
 [lints.rust]
 unsafe_code = "forbid"
+
+# cargo-dist uses this profile for release archives.
+[profile.dist]
+inherits = "release"
