@@ -67,6 +67,24 @@ Windowsでは `Get-FileHash -Algorithm SHA256 .\artifact-cli-x86_64-pc-windows-m
 gh attestation verify artifact-cli-x86_64-apple-darwin.tar.gz --repo taiga-tech/artifact-cli
 ```
 
+## 公開後の検証
+
+`.github/workflows/verify-release.yml` は、公開済みのReleaseを利用者と同じ方法で導入して確認します。手動で起動し、検証するタグを指定します。
+
+```bash
+gh workflow run verify-release.yml -f tag=v0.1.0
+```
+
+| 実行環境           | ターゲット                   | 導入方法                 |
+| ------------------ | ---------------------------- | ------------------------ |
+| `ubuntu-24.04`     | `x86_64-unknown-linux-musl`  | シェルのインストーラ     |
+| `ubuntu-24.04-arm` | `aarch64-unknown-linux-musl` | シェルのインストーラ     |
+| `macos-15`         | `aarch64-apple-darwin`       | シェルのインストーラ     |
+| `macos-15-intel`   | `x86_64-apple-darwin`        | シェルのインストーラ     |
+| `windows-2025`     | `x86_64-pc-windows-msvc`     | PowerShellのインストーラ |
+
+各ジョブは、アーカイブのSHA-256と `gh attestation verify` を確認し、インストーラで一時ディレクトリに導入します。導入した `artifact --version` がタグのバージョンと一致することを確認します。ワークフローはリポジトリのコードを取得せず、外部のActionも使いません。workflowの手動起動はデフォルトブランチにあるファイルだけが対象なので、このファイルを `main` にマージした後に使えます。
+
 ## miseから取得する
 
 リリース作成後はmiseのGitHubバックエンドでも取得できます。非公開リポジトリへは、アクセス権があるGitHubアカウントでmiseが参照できる認証を設定します。

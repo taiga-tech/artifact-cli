@@ -1,0 +1,133 @@
+name: Verify release
+
+# Installs a published release on each supported platform, the way a user
+# would, and checks the checksum, the build attestation and the version.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to verify, for example v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  attestations: read
+
+concurrency:
+  group: verify-release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            archive: tar.gz
+            installer: shell
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            archive: tar.gz
+            installer: shell
+          - os: macos-15
+            target: aarch64-apple-darwin
+            archive: tar.gz
+            installer: shell
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            archive: tar.gz
+            installer: shell
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+            archive: zip
+            installer: powershell
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Inputs are passed through the environment, never interpolated into scripts.
+      TAG: ${{ inputs.tag }}
+      TARGET: ${{ matrix.target }}
+      ARCHIVE: artifact-cli-${{ matrix.target }}.${{ matrix.archive }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Validate the tag
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "The tag must look like v0.1.0 or v0.1.0-rc.1."
+            exit 1
+          fi
+          echo "EXPECTED_VERSION=artifact ${TAG#v}" >> "$GITHUB_ENV"
+          echo "WORK=$RUNNER_TEMP/verify" >> "$GITHUB_ENV"
+
+      - name: Download the release assets
+        run: |
+          mkdir -p "$WORK"
+          cd "$WORK"
+          gh release download "$TAG" \
+            --pattern "$ARCHIVE" \
+            --pattern "$ARCHIVE.sha256" \
+            --pattern "artifact-cli-installer.sh" \
+            --pattern "artifact-cli-installer.ps1"
+          ls -l
+
+      - name: Check the SHA-256 checksum
+        working-directory: ${{ runner.temp }}/verify
+        run: |
+          expected="$(awk '{print $1; exit}' "$ARCHIVE.sha256")"
+          if command -v sha256sum > /dev/null; then
+            actual="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+          else
+            actual="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
+          fi
+          if [ "$expected" != "$actual" ]; then
+            echo "Checksum mismatch for $ARCHIVE."
+            exit 1
+          fi
+          echo "Checksum matches for $ARCHIVE."
+
+      - name: Verify the build attestation
+        working-directory: ${{ runner.temp }}/verify
+        run: gh attestation verify "$ARCHIVE" --repo "$GH_REPO"
+
+      - name: Install with the shell installer
+        if: matrix.installer == 'shell'
+        working-directory: ${{ runner.temp }}/verify
+        env:
+          ARTIFACT_CLI_INSTALL_DIR: ${{ runner.temp }}/install
+          ARTIFACT_CLI_NO_MODIFY_PATH: "1"
+          XDG_CONFIG_HOME: ${{ runner.temp }}/config
+        run: sh ./artifact-cli-installer.sh
+
+      - name: Install with the PowerShell installer
+        if: matrix.installer == 'powershell'
+        shell: pwsh
+        working-directory: ${{ runner.temp }}/verify
+        env:
+          ARTIFACT_CLI_INSTALL_DIR: ${{ runner.temp }}/install
+          ARTIFACT_CLI_NO_MODIFY_PATH: "1"
+        run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./artifact-cli-installer.ps1
+
+      - name: Run the installed command
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/config
+        run: |
+          executable="$(find "$RUNNER_TEMP/install" -type f \( -name artifact -o -name artifact.exe \) | head -n 1)"
+          if [ -z "$executable" ]; then
+            echo "The installer did not install the artifact executable."
+            exit 1
+          fi
+          actual="$("$executable" --version)"
+          echo "$actual"
+          if [ "$actual" != "$EXPECTED_VERSION" ]; then
+            echo "Expected '$EXPECTED_VERSION'."
+            exit 1
+          fi
+          "$executable" --help > /dev/null
