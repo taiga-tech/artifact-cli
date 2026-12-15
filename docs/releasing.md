@@ -40,7 +40,7 @@ mise exec -- dist plan --tag v0.1.0
 
 Linuxはx64・arm64ともにmuslへの静的リンクに切り替えました。macOSバイナリは署名・公証なしで配布します。
 
-GitHub Releaseの作成に成功すると、正式版タグではHomebrew tapとnpmの公開ジョブが実行されます。crates.ioのジョブには初回設定も必要です。distの `publish-prereleases = false` を明示し、3つの公開ジョブは `announcement_is_prerelease` が真偽値の `false` の場合だけ実行します。RCではGitHubのプレリリースと検証用アセットを作ります。
+GitHub Releaseの作成に成功すると、正式版タグではHomebrew tapとnpmとcrates.ioの公開ジョブが実行されます。各ジョブは、配布元のActions Variableが `true` の場合だけ実行されます。Homebrewは `ENABLE_HOMEBREW_PUBLISH`、npmは `ENABLE_NPM_PUBLISH`、crates.ioは `ENABLE_CRATES_IO_PUBLISH` です。Variableがない場合、ジョブはスキップされ、Releaseだけが公開されます。distの `publish-prereleases = false` を明示し、3つの公開ジョブは `announcement_is_prerelease` が真偽値の `false` の場合だけ実行します。RCではGitHubのプレリリースと検証用アセットを作ります。
 
 ## 配布ファイル
 
@@ -84,6 +84,7 @@ artifact --version
    - Appの画面でPrivate keyを生成し、Install Appで `homebrew-tap` だけにインストールします。
    - 配布元 `taiga-tech/artifact-cli` に、Actions Variable `HOMEBREW_TAP_APP_CLIENT_ID`（AppのClient ID）と、Actions Secret `HOMEBREW_TAP_APP_PRIVATE_KEY`（`.pem` の内容全体）を登録します。登録後、ダウンロードした `.pem` を削除します。
    - 公開ジョブは、実行のたびに `homebrew-tap` の `Contents` だけに書き込める短命のトークンを発行します。tapのデフォルトブランチに `Formula/artifact-cli.rb` をpushできるように、ブランチ保護を設定しないでください。
+   - 正式タグの直前に、配布元のActions Variable `ENABLE_HOMEBREW_PUBLISH` を `true` にします。
    - 公開ジョブのトークン発行は、`release.yml` の手編集です。`dist generate` で再生成した場合は、この手順とコミットハッシュ固定を入れ直してください。
 3. **npmのTrusted Publishingを設定する。** `@taiga-tech` で `@taiga-tech/artifact-cli` を公開できるアカウントを使います。公開ジョブは、トークンを使わず、OIDCでnpmに認証します。dist 0.34.0の標準テンプレートは `NPM_TOKEN` を使うため、`release.yml` の `publish-npm` を手編集しています。
    - パッケージがnpmにない間は、Trusted Publisherを設定できないと考えられます。初回は、リリースの `artifact-cli-npm-package.tar.gz`（RCなど）を手元から `npm publish --access public --tag next` で公開します。
@@ -93,6 +94,7 @@ artifact --version
    - 公開ジョブは `id-token: write` 権限を持ち、npm 11.5.1以上を確認してから公開します。Node 24系のnpmがこの条件を満たします。
    - npmは、provenance（ビルド来歴）を自動で付けます。パッケージの `repository.url` はGitHubのリポジトリと一致している必要があります。
    - 設定後は、npmの公開設定で「2要素認証を必須にし、トークンを許可しない」を選べます。 [distのnpm設定](https://axodotdev.github.io/cargo-dist/book/installers/npm.html) · [npmのTrusted Publishing](https://docs.npmjs.com/trusted-publishers/) · [npmのトークン仕様](https://docs.npmjs.com/about-access-tokens/#direct-publishing-is-being-deprecated)
+   - Trusted Publisherを登録したら、正式タグの直前に、配布元のActions Variable `ENABLE_NPM_PUBLISH` を `true` にします。
 4. **crates.ioへ初回公開する。** パッケージ名 `artifact-cli` の空きを直前に確認します。正式版の直前に `Cargo.toml` の `publish = false` を外し、初回は公開権限を持つ短命のAPIトークンで手元から公開します。初回用トークンはCIのSecretに登録せず、使用後に失効させます。初回のバージョンは同じ正式タグの配布アーカイブと対応させます。 [Cargo Bookの公開手順](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.ioの初回公開とTrusted Publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/#trusted-publishing)
 5. **次の正式版からcrates.ioのCI公開を有効にする。** 初回公開後、crates.ioのパッケージ設定でTrusted Publisherに所有者 `taiga-tech`、リポジトリ `artifact-cli`、呼び出し元ワークフロー `release.yml` を登録します。配布元のActions Variable `ENABLE_CRATES_IO_PUBLISH` を `true` にすると、それ以降の正式版で `publish-crates.yml` が実行されます。ジョブはOIDCで取得した一時トークンを使います。 [crates.ioのTrusted Publishing](https://crates.io/docs/trusted-publishing) · [GitHubの再利用ワークフローとOIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)
 6. **cargo-binstallからの導入を確認する。** crates.io上のcrateと同じバージョンのGitHub Releaseを用意してから、クリーンな環境で `cargo binstall artifact-cli` と `artifact --version` を確認します。Linuxのmuslアセットを直接確認する場合は、x64なら `--target x86_64-unknown-linux-musl`、arm64なら `--target aarch64-unknown-linux-musl` を指定できます。 [cargo-binstallのメタデータ仕様](https://github.com/cargo-bins/cargo-binstall/blob/main/SUPPORT.md)
