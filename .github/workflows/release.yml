@@ -307,6 +307,11 @@ jobs:
     if: ${{ toJSON(fromJSON(needs.plan.outputs.val).announcement_is_prerelease) == 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    # Hand-edited: dist generates a token based job. npm Trusted Publishing
+    # authenticates this job with an OIDC token, so no long-lived secret exists.
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Download the generated npm package
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -319,10 +324,17 @@ jobs:
           node-version: '24.x'
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
+      - name: Check the npm version required for Trusted Publishing
+        shell: bash
+        run: |
+          required=11.5.1
+          current="$(npm --version)"
+          if [ "$(printf '%s\n' "$required" "$current" | sort -V | head -n 1)" != "$required" ]; then
+            echo "npm $current is older than $required, which Trusted Publishing requires."
+            exit 1
+          fi
       - name: Publish the scoped package
         run: npm publish --access public ./npm/artifact-cli-npm-package.tar.gz
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   custom-publish-crates:
     needs: [plan, host]
