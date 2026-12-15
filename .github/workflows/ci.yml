@@ -88,3 +88,5 @@ jobs:
           install_args: github:suzuki-shunsuke/pinact
       - name: Check all workflows
         run: mise run --skip-tools actions:check
+      - name: Check that pinned tool versions agree with mise.toml
+        run: mise run --skip-tools versions:check
