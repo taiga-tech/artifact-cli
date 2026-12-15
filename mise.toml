@@ -70,8 +70,10 @@ run = "cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.md"
 description = "Check that THIRD-PARTY-LICENSES.md is up to date"
 tools = { "cargo:cargo-about" = { version = "0.9.3", features = "cli" } }
 run = """
-cargo about generate --locked about.hbs -o "${TMPDIR:-/tmp}/third-party-licenses.check.md"
-diff -u THIRD-PARTY-LICENSES.md "${TMPDIR:-/tmp}/third-party-licenses.check.md"
+generated="$(mktemp)"
+trap 'rm -f "$generated"' EXIT
+cargo about generate --locked about.hbs -o "$generated"
+diff -u THIRD-PARTY-LICENSES.md "$generated"
 """
 
 # Distribution

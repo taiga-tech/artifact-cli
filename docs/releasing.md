@@ -12,7 +12,7 @@ cargo test --locked
 
 Linuxでは `cargo-audit 0.23.0` と `cargo-deny 0.22.2` で依存関係を検査し、`cargo-about 0.9.3` で `THIRD-PARTY-LICENSES.md` を再生成して差分を確認します。ローカルでは `mise run audit`、`mise run deny`、`mise run licenses:check` を使えます。CIのテストはダミーの認証情報とローカルHTTPフィクスチャを使います。
 
-Actionsの固定漏れは `mise run actions:check` で検出します。miseで固定したpinactが、外部Actionの `uses` にフルコミットSHAとバージョンコメントがあることをネットワークアクセスなしで確認します。
+Actionsの固定漏れは `mise run actions:check` で検出します。miseで固定したpinactが、外部Actionの `uses` にフルコミットSHA（40文字）が使われていることを、ネットワークアクセスなしで確認します。`# v7.0.1` のようなバージョンコメントがSHAと一致するかは確認しないので、Actionを更新するときは、公式のタグと照合してください。
 
 ## リリース前の確認
 

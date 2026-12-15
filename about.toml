@@ -1,3 +1,6 @@
+# Dev-dependencies only run in tests and never ship in the executable.
+ignore-dev-dependencies = true
+
 accepted = [
   "MIT",
   "Apache-2.0",
