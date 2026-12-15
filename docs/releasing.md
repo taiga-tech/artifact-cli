@@ -16,7 +16,9 @@ Actionsの固定漏れは `mise run actions:check` で検出します。miseで�
 
 ## リリース前の確認
 
-miseと `dist-workspace.toml` の両方でcargo-dist 0.34.0を固定しています。Rustは `mise.toml` と同じ1.100.1をリリースでも使います。タグ作成前に、`Cargo.toml` のバージョンに対応するタグ名を `dist plan` に渡して確認できます。
+cargo-distとRustのバージョンは `mise.toml` が基準です。`dist-workspace.toml`（`cargo-dist-version`、`rust-toolchain-version`）と各workflowのRustのバージョンは、`mise run versions:check` が `mise.toml` との一致を確認します。この検査は `mise run check` とCIでも実行されます。バージョンを上げるときは、`mise.toml` と一緒にこれらも更新します。
+
+リリースのworkflowは、dist生成の `curl | sh` ではなく、`jdx/mise-action` で `mise.toml` のcargo-distを導入します。miseは、GitHubが報告するダイジェストかリリースのチェックサムファイルで、ダウンロードしたファイルを検証します。この導入は `release.yml` の手編集です。タグ作成前に、`Cargo.toml` のバージョンに対応するタグ名を `dist plan` に渡して確認できます。
 
 ```bash
 mise install
@@ -65,6 +67,16 @@ Windowsでは `Get-FileHash -Algorithm SHA256 .\artifact-cli-x86_64-pc-windows-m
 
 ```bash
 gh attestation verify artifact-cli-x86_64-apple-darwin.tar.gz --repo taiga-tech/artifact-cli
+```
+
+### 更新用の実行ファイル
+
+`dist-workspace.toml` の `install-updater = true` により、Releaseには各ターゲットの更新用の実行ファイル `artifact-cli-<target>-update` が添付されます。シェルとPowerShellのインストーラは、これを `artifact-cli-update` として `artifact` と同じディレクトリに導入します。Homebrew、npm、mise、cargoで導入した場合、更新用の実行ファイルは入りません。
+
+更新用の実行ファイルは、distがaxodotdevの [axoupdater](https://github.com/axodotdev/axoupdater) の既製のバイナリを使って作ります。distはこれにチェックサムを付けないため、`release.yml` を手編集して、attestationの対象に加えています。
+
+```bash
+gh attestation verify artifact-cli-x86_64-apple-darwin-update --repo taiga-tech/artifact-cli
 ```
 
 ## 公開後の検証

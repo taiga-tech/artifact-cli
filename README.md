@@ -58,6 +58,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\artifact-cli-installer.ps1
 
 インストール後は新しいターミナルで `artifact --version` を実行して確認します。
 
+インストーラで導入した場合は、`artifact-cli-update` で最新のリリースに更新できます。Homebrew、npm、miseで導入した場合は、それぞれの更新コマンドを使います。
+
 miseを使う場合は `mise use -g github:taiga-tech/artifact-cli@0.1.0` で取得できます。アーカイブから手動で導入する場合は、自分のOSとCPUに合う `artifact-cli-<target>.tar.gz` または `artifact-cli-<target>.zip` を展開し、`artifact`（Windowsは `artifact.exe`）を実行します。Linuxはx64・arm64のmusl版です。バージョンはReleaseのタグに含まれ、アーカイブ名には含まれません。
 
 アーカイブのSHA-256は、Releaseに掲載される対応ファイル（`.sha256`）で照合できます。公開リポジトリのリリースでは `gh attestation verify` でビルド来歴も確認できます。検証コマンドは [docs/releasing.md](docs/releasing.md#sha-256の確認) を参照してください。
