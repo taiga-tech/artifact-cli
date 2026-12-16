@@ -27,6 +27,7 @@
 | `6`        | サービスが一時的に拒否した、または上限に達したと応答した     | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit`                                                                    |
 
 - `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback`・`file replace`・`file patch` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
+- `share` の変更（`--mode`・`--add`・`--remove`）：変更の送信に加えて、送信後の確認の読み取りに失敗した場合も `outcome_unknown` になります。変更はすでに反映されているかもしれません。送り直しの対象外です。引数を付けない `share` で、反映されたかを確認します。
 - 結果を確認できない2xx応答：サービスが2xxを返しても、本文から反映の有無を判断できない書き込みは、`unexpected_response`（終了コード1）ではなく `outcome_unknown`（終了コード5）にします。対象は次のとおりです。確認先は `hint` に出ます。どれも同じコマンドをそのまま再実行せず、確認してから必要なときだけやり直します。
   - `rename`：応答に新しいバージョンがない。`history` と `info` で確かめます。
   - `db set`・`db update`・`db edit`：応答に数値の `version` がない。`db get` で確かめます。`db delete` は、応答が JSON オブジェクトであることだけを確かめます（削除の応答の形は実機で確認していません）。
