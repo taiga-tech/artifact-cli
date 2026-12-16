@@ -39,6 +39,8 @@ fn traversal_hidden_url_and_platform_ambiguous_paths_are_rejected() {
         "con.txt",
         "AUX.png",
         "com1.js",
+        "COM0.txt",
+        "lpt0",
         "LPT¹.css",
         "dir/name.",
         "dir/name ",
