@@ -74,8 +74,11 @@ impl ApiClient {
         let builder = || {
             let builder = Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
-                .timeout(Duration::from_secs(60))
+                // A stalled read fails after a minute of silence; the total
+                // only bounds a stalled upload, so large transfers can finish.
                 .connect_timeout(Duration::from_secs(15))
+                .read_timeout(Duration::from_secs(60))
+                .timeout(Duration::from_secs(15 * 60))
                 .https_only(https_only)
                 .user_agent(concat!("artifact-cli/", env!("CARGO_PKG_VERSION")));
             // Only the loopback test client (https_only is false) skips system
