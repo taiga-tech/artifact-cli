@@ -198,7 +198,7 @@ async fn replace(
         "sha256_before": format!("{:x}", Sha256::digest(&file.bytes)),
         "sha256_after": format!("{:x}", Sha256::digest(&put.bytes)),
     });
-    result["route"] = json!(change.route());
+    change.describe(&mut result);
     if dry_run {
         result["dry_run"] = json!(true);
         result["remote_written"] = json!(false);
