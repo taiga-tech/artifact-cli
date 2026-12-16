@@ -15,7 +15,8 @@ const MAX_SVG_BYTES: u64 = 2 * 1024 * 1024;
 pub(super) async fn run(context: &Context, action: AssetAction) -> Result<Value> {
     match action {
         AssetAction::List { target: input } => {
-            context.client()?.list_assets(&target(Some(&input))?).await
+            let id = target(Some(&input))?;
+            context.client()?.list_assets(&id).await
         }
         AssetAction::Upload {
             target: input,
