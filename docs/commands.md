@@ -127,6 +127,23 @@ grep ': attempt ' ~/.config/artifact-cli/logs/*.log
 
 認証情報、HTTPヘッダー、リクエストと応答の本文、URLのクエリ、ファイル取得用のURLは記録しません。エラーの `message` は、指定した値やファイルのパスを含むことがあるため記録しません。
 
+## 認証情報の読み取り
+
+CLIはClaude Codeが保存したアクセストークンを読み取り専用で参照します。
+
+| 実行環境                                         | CLIが読む保存先                                                                                            |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| macOS・標準設定                                  | `Claude Code-credentials` というmacOS Keychain項目。項目が存在しない場合だけ `~/.claude/.credentials.json` |
+| Linux・WSL                                       | `~/.claude/.credentials.json`                                                                              |
+| Windows                                          | `%USERPROFILE%\.claude\.credentials.json`                                                                  |
+| `CLAUDE_CONFIG_DIR` または `--claude-config-dir` | 指定ディレクトリの `.credentials.json`（引数を環境変数より優先）                                           |
+
+- macOSでディレクトリを指定した場合、CLIはファイルに保存された認証情報だけに対応します。ディレクトリごとに分かれたKeychain項目は検索しません。CLIは別のアカウントの標準Keychainへ切り替えません。
+- CLIは `CLAUDE_SECURESTORAGE_CONFIG_DIR` の指定を受け付けません。設定されている場合はエラーで停止します。
+- CLIは `ANTHROPIC_API_KEY` や環境変数に書いたトークンを認証元として使用しません。
+- CLIはアクセストークンの期限切れ、または残り60秒以下を検出すると処理を停止します。利用者は同じ設定のClaude Codeで `claude auth login` を実行し、CLIを再実行します。保存データに期限がない場合、`doctor` は期限を不明として表示します。
+- 認証情報の保存先は [Claude Code公式認証ドキュメント](https://code.claude.com/docs/en/authentication#credential-management) に基づきます。CLIは認証情報をファイルへ複製せず、ログや診断結果へ出力しません。
+
 ## 認証確認・一覧・詳細
 
 ```bash

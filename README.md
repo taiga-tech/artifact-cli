@@ -1,279 +1,239 @@
 # artifact-cli
 
-`artifact-cli` は、Claude Codeで保存した認証情報を使い、Claude Artifactsを操作するRust製CLIです。実行ファイル名は `artifact` です。Codexなどのエージェントも通常のシェルコマンドとして実行できます。
+English | [日本語](README.ja.md)
 
-CLIは既存のアクセストークンを読み取り、Artifact用のHTTP APIへ直接通信します。CLIはログイン処理、トークン更新、MCPサーバーを実装していません。
+[![CI](https://github.com/taiga-tech/artifact-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/taiga-tech/artifact-cli/actions/workflows/ci.yml)
+[![GitHub release](https://img.shields.io/github/v/release/taiga-tech/artifact-cli)](https://github.com/taiga-tech/artifact-cli/releases/latest)
+[![npm](https://img.shields.io/npm/v/@taiga-tech/artifact-cli)](https://www.npmjs.com/package/@taiga-tech/artifact-cli)
+[![License: MIT](https://img.shields.io/github/license/taiga-tech/artifact-cli)](LICENSE)
 
-> **ご利用前に**: このツールは非公式です。Anthropicとは無関係で、サポートも動作の保証もありません。Claude Codeがローカルに保存した認証情報を読み取り、公式に文書化されていない非公開APIを呼び出します。APIや認証情報の形式は予告なく変わり、動かなくなる場合があります。自分自身の認証情報にのみ使用し、他人の認証情報には使わないでください。利用はご自身の責任で行い、サービスの利用規約を確認してください。
+A command-line tool that pulls, edits, and publishes Claude Artifacts from a terminal, using the login Claude Code has already saved. People and coding agents such as Codex and Claude Code run the same `artifact` commands.
 
-対象は作成元（Claude Code、チャット、Cowork、Designなど）を問わず、アカウントから見える全てのArtifactです。CLIは `https://claude.ai/artifact/<UUID>` 形式のURLを出力し、入力としてはUUID、ブラウザのアドレスバーに表示される短いID（例: `https://claude.ai/artifact/5M7UeXXcx16TP3vzVFNDzd`）、`https://claude.ai/artifact/<UUID>`、`https://claude.ai/code/artifact/<UUID>` を受け付けます。組織外で書かれた内容を含む共有Artifactは、サービスがClaude Code以外へ内容を返さないため、CLIでは読み取れません（`outside_content_restricted`）。
+> [!WARNING]
+> This is an unofficial tool, not affiliated with or supported by Anthropic. It reads the credentials Claude Code stores on your machine and calls undocumented, private APIs, which can change and break the CLI without notice. Use it only with your own account, at your own risk, and check the service's terms.
 
-## 実装範囲と確認状況
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+  <img alt="You or an AI agent run artifact. It syncs a local project, reads Claude Code credentials read-only, calls api.anthropic.com with the OAuth token, and downloads files from the artifact file host with an asset token only." src="docs/images/architecture-light.svg" width="100%">
+</picture>
 
-| 項目          | 内容                                                                                                                                                                                                                                                                                     |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 入力          | 単一のHTMLファイル、または `index.html` を含むビルド済みの静的ディレクトリ                                                                                                                                                                                                               |
-| 操作          | 一覧（ページ送り・絞り込み）、詳細とアクセス状態、作成、取得、更新、履歴、復元、共有設定とメンバー、名前変更、ピン留め、削除、型の詳細、実行環境の仕様（contract）、機能の宣言、コメントの取得・返信・解決、利用者の表示名、アップロード済みデータ、DBの読み書き、ローカル差分、変更監視 |
-| 認証          | Claude Codeの既存アクセストークンを読み取り専用で参照                                                                                                                                                                                                                                    |
-| 出力          | 通常表示、`--json` による構造化した出力                                                                                                                                                                                                                                                  |
-| 環境          | mise、Rust 1.100.1、`Cargo.lock` で固定した依存関係                                                                                                                                                                                                                                      |
-| APIの位置づけ | 公開OSSの実装から確認した非公開API。Anthropicの公式連携SDKではない                                                                                                                                                                                                                       |
-| 実アカウント  | この成果物の作成時点では接続試験を実施していない                                                                                                                                                                                                                                         |
+## Demo
 
-APIの根拠と実装上の制限は [docs/protocol.md](docs/protocol.md) に記載しています。API全体の対応状況と確認状況は [docs/api-matrix.md](docs/api-matrix.md)、終了コードとエラーコードは [docs/commands.md](docs/commands.md#終了コードとエラーコード) を参照してください。
+[`examples/hello/`](examples/hello/) is a two-file static page. `artifact create ./examples/hello --title "Hello"` publishes it as a new artifact at `https://claude.ai/artifact/<UUID>`. This is the page, rendered locally in Chromium:
 
-## インストール
+<img alt="The examples/hello page: a white card with a heading and two paragraphs in Japanese on a light green background." src="docs/images/example-hello.png" width="720">
 
-### ソースコードからビルドする
+## When to use it
 
-この手順は `Cargo.toml` と `mise.toml` を含むソースコード一式を対象にします。利用者は、そのディレクトリで以下のコマンドを実行します。mise自体の導入方法は [mise公式ドキュメント](https://mise.jdx.dev/getting-started.html) に記載されています。
+Use `artifact` to keep a Claude Artifact in a local folder or Git repository, edit it with your own editor or an agent, and publish the changes. It works on every artifact your account can see, whichever surface made it (Claude Code, chat, Cowork, or Design). Each publish checks the version first, so it stops instead of overwriting someone else's update.
+
+It does not fit when you need:
+
+- A login flow. The CLI never logs in; sign in with `claude auth login` first.
+- Server-side code. It publishes static files only.
+- The original source of a built page. `pull` downloads the files the artifact serves, not a React or Astro project.
+- Shared artifacts that contain content written outside your organization. The service returns those only to Claude Code.
+
+## Features
+
+| Area          | Commands                                                            | What you get                                                      |
+| ------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Sync a folder | `pull`, `push`, `status`, `diff`, `watch`, `init`                   | Publish local edits; stops on a conflicting update                |
+| Create        | `create`, `create --type`, `types`                                  | New artifacts from HTML, a static build, or a type such as slides |
+| Edit one file | `file list`, `file get`, `file replace`, `file patch`               | Changes without a local copy                                      |
+| Versions      | `history`, `rollback`                                               | Restore earlier files as a new version at the same URL            |
+| Manage        | `list`, `info`, `rename`, `pin`, `unpin`, `share`, `open`, `delete` | Sharing changes and deletion require `--yes`                      |
+| Page data     | `db`, `assets`, `comments`, `profiles`, `contract`                  | The database, uploaded files, and comments a page uses            |
+
+Run `artifact <command> --help` for every option, or read [docs/commands.md](docs/commands.md) (Japanese).
+
+## Installation
+
+`artifact` runs on macOS (Apple silicon and Intel), Linux (x64 and arm64), and Windows (x64).
+
+Shell installer (macOS, Linux):
 
 ```bash
-mise trust
-mise install
-mise run check
-mise run install
-artifact --version
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/taiga-tech/artifact-cli/releases/latest/download/artifact-cli-installer.sh | sh
 ```
 
-`cargo install` はインストール先を表示します。シェルが `artifact` を見つけられない場合、利用者はそのディレクトリを `PATH` に追加します。インストール前でも、利用者は `mise exec -- cargo run --locked -- --help` でヘルプを確認できます。
-
-### リリース版をインストールする
-
-[GitHub Releases](https://github.com/taiga-tech/artifact-cli/releases) から、利用するバージョンのインストーラまたはアーカイブを取得します。リリースが公開されている場合は、以下のURLの `v0.1.0` を対象バージョンのタグに置き換えて実行できます。
-
-macOS・Linux
+Homebrew (macOS, Linux):
 
 ```bash
-curl --proto '=https' --tlsv1.2 -fL -o artifact-cli-installer.sh https://github.com/taiga-tech/artifact-cli/releases/download/v0.1.0/artifact-cli-installer.sh
-sh ./artifact-cli-installer.sh
+brew tap taiga-tech/tap
+brew install taiga-tech/tap/artifact-cli
 ```
 
-Windows（PowerShell）
+npm:
+
+```bash
+npm install -g @taiga-tech/artifact-cli
+```
+
+pnpm:
+
+```bash
+pnpm add -g @taiga-tech/artifact-cli
+```
+
+mise:
+
+```bash
+mise use -g github:taiga-tech/artifact-cli
+```
+
+PowerShell installer (Windows):
 
 ```powershell
-Invoke-WebRequest -Uri https://github.com/taiga-tech/artifact-cli/releases/download/v0.1.0/artifact-cli-installer.ps1 -OutFile artifact-cli-installer.ps1
+Invoke-WebRequest -Uri https://github.com/taiga-tech/artifact-cli/releases/latest/download/artifact-cli-installer.ps1 -OutFile artifact-cli-installer.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\artifact-cli-installer.ps1
 ```
 
-インストール後は新しいターミナルで `artifact --version` を実行して確認します。
+Open a new terminal and check the install:
 
-miseを使う場合は `mise use -g github:taiga-tech/artifact-cli@0.1.0` で取得できます。アーカイブから手動で導入する場合は、自分のOSとCPUに合う `artifact-cli-<target>.tar.gz` または `artifact-cli-<target>.zip` を展開し、`artifact`（Windowsは `artifact.exe`）を実行します。Linuxはx64・arm64のmusl版です。バージョンはReleaseのタグに含まれ、アーカイブ名には含まれません。
-
-アーカイブのSHA-256は、Releaseに掲載される対応ファイル（`.sha256`）で照合できます。公開リポジトリのリリースでは `gh attestation verify` でビルド来歴も確認できます。検証コマンドは [docs/releasing.md](docs/releasing.md#sha-256の確認) を参照してください。
-
-### パッケージマネージャーから導入する
-
-各配布先に正式版が公開された後は、次のコマンドで導入できます。
-
-| 配布先                               | コマンド                                   |
-| ------------------------------------ | ------------------------------------------ |
-| Homebrew（macOS・Linux）             | `brew install taiga-tech/tap/artifact-cli` |
-| npm                                  | `npm install -g @taiga-tech/artifact-cli`  |
-| crates.io（ソースからビルド）        | `cargo install artifact-cli --locked`      |
-| cargo-binstall（ビルド済みバイナリ） | `cargo binstall artifact-cli`              |
-
-npmはインストール時に対応するバイナリをダウンロードします。cargo-binstallには、crates.ioのクレートと同じバージョンのGitHub Releaseが必要です。導入後は `artifact --version` で確認できます。
-
-### エージェント用スキルを導入する
-
-このリポジトリは、Codex・Claude Codeなどのエージェントが `artifact` を安全に操作するためのスキル `manage-claude-artifacts` を `.agents/skills/` に含みます。利用者は [skills CLI](https://github.com/vercel-labs/skills) で導入できます。スキルは `artifact` 実行ファイルを含まないため、上記の手順で別途インストールします。
-
-```bash
-# 現在のプロジェクトへ導入する
-pnpm dlx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts
-
-# ユーザー全体へ導入する
-pnpm dlx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts -g
-
-# 導入先のエージェントを指定する
-pnpm dlx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts -a codex claude-code
+```console
+$ artifact --version
+artifact 0.1.0
 ```
 
-更新は `pnpm dlx skills update`、削除は `pnpm dlx skills remove manage-claude-artifacts` で行います。ソースコード一式がある場合、`pnpm dlx skills add <ソースのパス>` でローカルから導入することもできます。
+The npm package needs Node.js 14.18 or later. Archives for manual installation are on [GitHub Releases](https://github.com/taiga-tech/artifact-cli/releases).
 
-## 認証
+## Quick start
 
-利用者は、従来どおり公式Claude Codeでログインします。
+Prerequisites: [Claude Code](https://code.claude.com/docs/en/overview) installed on the same machine.
 
-```bash
-claude auth login
-artifact doctor
-artifact doctor --online
-```
+1. Sign in with Claude Code, then check that `artifact` can use the login.
 
-`doctor` はローカルの保存内容だけを確認します。`doctor --online` は一覧取得のAPIを読み取り専用で呼び出し、サーバーがトークンを受け付けるか確認します。
+   ```bash
+   claude auth login
+   artifact doctor --online
+   ```
 
-| 実行環境                                                    | CLIが読む保存先                                                                                            |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| macOS・標準設定                                             | `Claude Code-credentials` というmacOS Keychain項目。項目が存在しない場合だけ `~/.claude/.credentials.json` |
-| Linux・WSL                                                  | `~/.claude/.credentials.json`                                                                              |
-| Windows                                                     | `%USERPROFILE%\.claude\.credentials.json`                                                                  |
-| `CLAUDE_CONFIG_DIR` または `--claude-config-dir` の指定あり | 指定ディレクトリの `.credentials.json`                                                                     |
+2. Make a page and dry-run it. A dry run checks the files without sending anything.
 
-明示した `--claude-config-dir` は環境変数より優先されます。
+   ```console
+   $ mkdir hello
+   $ printf '<!doctype html>\n<title>Hello</title>\n<h1>Hello from artifact-cli</h1>\n' > hello/index.html
+   $ artifact create ./hello --title "Hello" --dry-run
+   {
+     "artifact_id": null,
+     "base_version": null,
+     "dry_run": true,
+     "encoded_bytes": 188,
+     "files": 1,
+     "ok": true,
+     "operation": "create",
+     "paths": [
+       "index.html"
+     ],
+     "raw_bytes": 70,
+     "remote_written": false,
+     "route": "direct",
+     "sha256": {
+       "index.html": "9816a1584b9d80d35dace9111594d0e7037d9c14e83ca63690670bce979a3948"
+     }
+   }
+   ```
 
-```bash
-CLAUDE_CONFIG_DIR="$HOME/.claude-work" artifact doctor
-artifact --claude-config-dir "$HOME/.claude-work" doctor
-```
+3. Create the artifact. The CLI then sets its sharing to owner-only.
 
-macOSのカスタムディレクトリについて、このCLIはファイル保存された認証情報に対応します。ディレクトリごとに分かれたKeychain項目の検索には対応していません。CLIは別のアカウントの標準Keychainへ切り替えません。
+   ```bash
+   artifact create ./hello --title "Hello"
+   ```
 
-CLIは `CLAUDE_SECURESTORAGE_CONFIG_DIR` の指定を受け付けません。CLIは `ANTHROPIC_API_KEY` や環境変数に書いたトークンも認証元として使用しません。
+4. Edit `hello/index.html`, review, and publish.
 
-CLIはアクセストークンの期限切れ、または残り60秒以下を検出すると処理を停止します。利用者は同じ設定のClaude Codeで `claude auth login` を実行し、CLIを再実行します。保存データに期限がない場合、`doctor` は期限を不明として表示します。
+   ```bash
+   cd hello
+   artifact diff
+   artifact push
+   artifact open
+   ```
 
-認証情報の保存先は [Claude Code公式認証ドキュメント](https://code.claude.com/docs/en/authentication#credential-management) に基づきます。このCLIは認証情報をファイルへ複製せず、認証情報そのものをログや診断結果へ出力しません。
+## Usage
 
-## 既存Artifactを編集する
+### Edit an existing artifact
 
-利用者は `list` から取得したID、またはArtifactのURLを指定します。
+Use an ID or URL from `artifact list` or the browser address bar.
 
 ```bash
 artifact list
-
-ARTIFACT_ID='実際のArtifact IDまたはURL'
-artifact pull "$ARTIFACT_ID" --output ./dashboard
+artifact pull 'https://claude.ai/artifact/<ID>' --output ./dashboard
 cd dashboard
-
-# 利用者またはCodexがHTML・CSS・JavaScriptを編集します。
+# edit the files
 artifact diff
-artifact push --dry-run
 artifact push
-artifact open
 ```
 
-`pull` は新しいディレクトリに元の配信ファイルを保存します。保存先が既に存在する場合、CLIは上書きせずエラーにします。取得したファイルは配信済みの成果物です。CLIは、ビルド前のReactやAstroのプロジェクトを復元する機能を持ちません。
+`pull` writes into a new directory. `push` replaces the artifact's whole file set, so a file you delete locally is removed from the next version. If someone else published after your `pull`, `push` stops; pull into a new directory and apply your change again.
 
-`push` は同じArtifactのファイル一式を置き換えます。ローカルに存在しなくなったファイルは、更新後の配信対象から外れます。スライドやDesign Systemなど型から作成したArtifactでは、型が管理するファイルを送らず、Artifact自身のファイルだけを置き換えます（[詳細](docs/commands.md#型付きartifact)）。CLIは保存済みのバージョンを更新条件に使い、その後に他の更新が入っている場合、競合として停止します。
+### Publish a build directory
 
-## 新しいArtifactを作成する
-
-サンプルは [examples/hello/](examples/hello/) にあります。
+`artifact` does not run builds. Build first, then link the output directory once. The first push needs the current version shown by `info`.
 
 ```bash
-artifact create ./examples/hello --title "Hello" --dry-run
-artifact create ./examples/hello --title "Hello"
-```
-
-`create --dry-run` は認証情報や通信を使わず、ファイル構成と容量を確認します。CLIはローカル設定も書き込みません。
-
-`create` は作成後に閲覧権限を所有者のみに設定し、設定結果を再取得して確認します。作成と権限変更は別々のAPI呼び出しです。CLIは、作成した瞬間から所有者のみに限定されることを保証しません。権限設定に失敗した場合、作成自体は既に完了している可能性があります。利用者はエラーに表示されたArtifactをClaude側で確認します。
-
-CLIはJavaScriptプロジェクトの依存関係の導入やビルドを実行しません。利用者はプロジェクトで `pnpm install --frozen-lockfile`、`pnpm run build` などを実行し、生成した静的ファイルを指定します。
-
-## 既存のローカルディレクトリを関連付ける
-
-```bash
-ARTIFACT_ID='実際のArtifact IDまたはURL'
-artifact init "$ARTIFACT_ID" --source ./dist --title "Dashboard"
+pnpm run build
+artifact init 'https://claude.ai/artifact/<ID>' --source ./dist
 artifact info
-artifact push --base-version 'infoで確認した現在のバージョン' --dry-run
-artifact push --base-version 'infoで確認した現在のバージョン'
+artifact push --base-version '<version from info>'
 ```
 
-`init` は現在のディレクトリに設定を作成します。CLIは `init` の実行時にAPIへ通信しないため、最初の `push` では `--base-version` の指定が必要です。
+After that, `artifact push` is enough. `artifact watch` publishes automatically whenever the files change.
 
-設定ファイルの例:
+### What you can publish
 
-```toml
-schema_version = 1
-artifact = "11111111-1111-4111-8111-111111111111"
-source = "dist"
-title = "Dashboard"
-```
+- A single `.html` file, or a directory with `index.html` at its root.
+- HTML, CSS, JavaScript, JSON, text, Markdown, CSV, XML, SVG, images, fonts, WebAssembly, audio, video, and PDF files.
+- Dot files, `node_modules`, and `target` are skipped. Symbolic links and other file types are rejected.
 
-`.artifact.toml` はArtifact ID、相対パス、表示名を保持します。`.artifact-state.json` は同期時点のバージョン、ファイルのSHA-256、型付きArtifactでは型が管理するファイルの一覧を保持します。両方のファイルは認証情報を保持しません。利用者は `.artifact-state.json` をGitの管理対象から外します。
+Size limits are in [docs/protocol.md](docs/protocol.md) (Japanese).
 
-## コマンド一覧
+## Configuration
 
-| コマンド                                                     | 処理                                                                                                                                                 |
-| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `doctor [--online]`                                          | ローカル認証情報を確認。`--online` はAPIへの読み取りを追加                                                                                           |
-| `list [--limit 1000] [--scope mine\|shared\|all] [--pinned]` | 全サーフェスと共有分を含むArtifactの一覧を取得。指定範囲は1〜1000件                                                                                  |
-| `info [IDまたはURL]`                                         | 詳細情報を取得。省略時はプロジェクト設定を利用                                                                                                       |
-| `init ID --source PATH`                                      | ローカルディレクトリを既存Artifactに関連付け                                                                                                         |
-| `create [PATH]`                                              | 静的ファイルから新規作成                                                                                                                             |
-| `types [--query TEXT]`                                       | 型（スライド、ドキュメント、Design Systemなど）の一覧を取得                                                                                          |
-| `create --type TYPE --output DIR`                            | 型からArtifactを新規作成し、新しいディレクトリへ取得                                                                                                 |
-| `pull ID --output DIR`                                       | 元の配信ファイルを新しいディレクトリへ保存                                                                                                           |
-| `push`                                                       | バージョン条件付きで配信ファイルを置換                                                                                                               |
-| `file list/get/replace/patch`                                | ローカルのコピーなしで、ファイルを1つずつ読み、変更。`patch` は追加・削除・他のArtifactからのコピーも（[詳細](docs/commands.md#ファイル単位の操作)） |
-| `contract [VERSION]`                                         | 実行環境の仕様（宣言できる機能、作成者向けの説明、型定義）を表示                                                                                     |
-| `comments list/reply/resolve`、`profiles`                    | コメントスレッドの読み取り、Claude名義の返信、解決、利用者プロフィール（[詳細](docs/commands.md#コメントと利用者情報)）                              |
-| `assets list/upload/get/copy/delete`                         | アップロード済みデータの一覧・追加・取得・コピー・削除（[詳細](docs/commands.md#アップロード済みデータ)）                                            |
-| `db whoami/get/list/query/set/update/delete/edit/batch`      | ページが使うDBの読み書き。更新には版の条件が必須（[詳細](docs/commands.md#db)）                                                                      |
-| `rename`、`pin`、`unpin`                                     | タイトルの変更、サイドバーのピン留めの追加・解除                                                                                                     |
-| `status`                                                     | 最後に保存した状態とローカルを比較                                                                                                                   |
-| `diff [--remote]`                                            | 追加・変更・削除したパスを表示。`--remote` は現在の配信内容と比較                                                                                    |
-| `history [IDまたはURL]`                                      | サービスが保持している履歴を取得                                                                                                                     |
-| `share [IDまたはURL]`                                        | 共有設定を確認。`--mode`・`--add`・`--remove` と `--yes` で変更                                                                                      |
-| `rollback [ID] --to-version VERSION`                         | 過去のファイルを新しいバージョンとして反映                                                                                                           |
-| `open [IDまたはURL] [--print]`                               | ブラウザで表示。`--print` はURLを表示                                                                                                                |
-| `delete ID --yes`                                            | 明示したArtifactを削除。ローカルファイルは保持                                                                                                       |
-| `watch [--once]`                                             | 同期済みプロジェクトの変更を監視し、保存内容が安定した後に反映                                                                                       |
+`artifact` reads the token Claude Code saved and never copies, prints, or refreshes it. When the token expires, run `claude auth login` again.
 
-詳細な引数、通信と書き込みの有無は [docs/commands.md](docs/commands.md) に記載しています。`artifact <command> --help` でも各引数を確認できます。
+| Environment | Where the CLI reads                                                           |
+| ----------- | ----------------------------------------------------------------------------- |
+| macOS       | The `Claude Code-credentials` Keychain item, or `~/.claude/.credentials.json` |
+| Linux, WSL  | `~/.claude/.credentials.json`                                                 |
+| Windows     | `%USERPROFILE%\.claude\.credentials.json`                                     |
 
-`diff` はファイル単位の比較です。CLIは行単位の差分を表示しません。`status` と通常の `diff` は配信先の更新を確認しません。
+To use another Claude Code configuration directory, set `CLAUDE_CONFIG_DIR` or pass `--claude-config-dir`. Set `ARTIFACT_LOG=off` to stop the log in `~/.config/artifact-cli/logs/`.
 
-`watch` は、`pull`・`create`・`push` で同期状態を保存したプロジェクトを対象にします。CLIは既定で2秒ごとに変更を調べ、変更後の750ミリ秒の間隔で同じ内容を確認してから反映します。競合や認証エラーが起きた場合、CLIは監視を停止します。
+`create`, `pull`, and `init` save `.artifact.toml` (artifact ID, source path, title) in the project. `create` and `pull` also save `.artifact-state.json`, which records the synced version; keep it out of Git. Neither file holds credentials.
 
-## JSONと終了コード
+## AI agent integration
+
+The repository ships an agent skill, `manage-claude-artifacts`, that tells Codex, Claude Code, and other agents how to run `artifact` safely. Install it with the [skills CLI](https://github.com/vercel-labs/skills); install the `artifact` binary separately.
 
 ```bash
-artifact --json list
-artifact --json status
-artifact --json push --dry-run
+pnpm dlx skills add taiga-tech/artifact-cli --skill manage-claude-artifacts
 ```
 
-通常の成功出力は整形済みJSONです。`--json` は結果を1行で標準出力へ出力します。`watch --json` は、更新ごとに1行のJSONを出力します。`open --json` はブラウザを起動せずURLを返します。
+Without the skill, an agent can follow the same rules:
 
-配信先の更新に成功した後でローカル状態の保存に失敗した場合、CLIは `ok: false`、`remote_written: true`、`local_state_saved: false` を返し、終了コード1で停止します。利用者は返されたArtifact IDとバージョンを保持し、再送する前に配信先を確認します。
+- Pass `--json` and read both the JSON and the exit code.
+- Run `artifact diff` and `artifact push --dry-run` before `artifact push`.
+- On exit code 4 (version conflict), nothing was written. Pull again.
+- On exit code 5 (outcome unknown), the write may have landed. Do not rerun the command; check `artifact history` first.
 
-| 終了コード | 意味                                      |
-| ---------- | ----------------------------------------- |
-| `0`        | 成功                                      |
-| `1`        | 通信、ファイル処理、API応答などのエラー   |
-| `2`        | 引数、入力ファイル、設定のエラー          |
-| `3`        | 認証情報の不足、期限切れ、HTTP 401        |
-| `4`        | 配信先のバージョン競合                    |
-| `5`        | 書き込みの結果が不明（`outcome_unknown`） |
-| `6`        | サービスが拒否（制限・混雑・一時停止）    |
+All exit codes are listed in [docs/commands.md](docs/commands.md#終了コードとエラーコード) (Japanese).
 
-## ログ
+## Contributing
 
-CLIは、配信先への書き込みと失敗したコマンドを `~/.config/artifact-cli/logs/` に記録します。認証情報と送受信の本文は記録しません。`--verbose` を付けると、HTTPリクエスト（メソッド、パス、ステータス、所要時間）も記録します。`ARTIFACT_LOG=off` で記録を止められます。場所の変更、無効化、記録する項目は[コマンドの文書](docs/commands.md#ログ)を参照してください。
-
-## 制限
-
-- CLIは1回の直接送信について最大256ファイル、アップロードJSON全体16 MiBの上限を適用します。16 MiBを超える送信は、ファイルを先に預ける経路に自動で切り替えます（1ファイル18 MiBまで。[詳細](docs/commands.md#大きな送信とコピー)）。型付きArtifactでは、型のファイルは送信しないため、この上限に数えません。取得やローカルの収集は、サービスのArtifact上限に合わせて最大4080ファイル、合計256 MiBまで扱います。バイナリファイルのBase64化により、送信時の容量は元ファイルより増えます。
-- ディレクトリには `index.html` が必要です。単一HTMLファイルは `index.html` として配信されます。
-- CLIはドットで始まるファイル・ディレクトリ、`node_modules`、`target` を配信対象から外します。
-- CLIはシンボリックリンク、パスの逸脱、不正なUTF-8テキスト、未対応の拡張子を拒否します。
-- CLIは静的ファイルを配信します。SSRとバックエンドには対応しません。DBは `db` コマンドで読み書きできますが、`pull` と `rollback` はDBとアップロード済みデータを取得・復元しません。
-- 非公開APIや認証情報の形式が変更された場合、このCLIにも変更が必要です。
-
-## 開発
+Development uses [mise](https://mise.jdx.dev/). Tests use dummy credentials, so no Claude account is needed.
 
 ```bash
-mise run build
-mise run test
-mise run check
-mise run audit
-mise run deny
-mise run licenses
-mise run licenses:check
-mise run release
+git clone https://github.com/taiga-tech/artifact-cli.git
+cd artifact-cli
+mise trust
+mise install
+mise run check     # formatting, lints, and tests
+mise run install   # install the local build
 ```
 
-`mise run format` は Markdown と Rust をまとめて整形します。片方だけを整形するには `mise run format:md` または `mise run format:rust` を実行します。`mise run check` は整形状態の確認、静的検査、テストを実行し、ファイルを書き換えません。整形の確認で失敗した場合は `mise run format` を実行してください。
+Read [AGENTS.md](AGENTS.md) for the project rules before opening a pull request. Release and verification steps are in [docs/releasing.md](docs/releasing.md) (Japanese).
 
-テストは仮の認証情報とローカルHTTPサーバーを使います。テストは実際のClaudeアカウントを必要としません。GitHub ActionsはLinux、Intel Mac、Windowsで整形・静的検査・テストを実行する構成です。リリース処理はLinuxとMacのARM64も含みます。
+## License
 
-`mise run audit` は固定した `cargo-audit 0.23.0` を使ってRustSecの脆弱性情報を確認します。`mise run deny` は `cargo-deny 0.22.2` と `deny.toml` を使って依存関係の方針を検査します。これらのタスクは検査ツールと脆弱性データベースの取得に通信を使用します。CIのLinuxジョブも同じ検査を実行します。確認手順と未確認の範囲は [docs/verification.md](docs/verification.md) に記載しています。
-
-`mise run licenses` は、実行ファイルへリンクする依存クレートのライセンス表記を `THIRD-PARTY-LICENSES.md` に生成します（`cargo-about 0.9.3`）。依存関係を変更したら、再生成してコミットしてください。`mise run licenses:check` は、ファイルが最新かを確認します。CIも同じ確認を実行します。
-
-このプロジェクトのライセンスは [MIT](LICENSE) です。
+[MIT](LICENSE). Notices for linked dependencies are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md).
