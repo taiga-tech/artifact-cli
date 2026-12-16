@@ -60,7 +60,7 @@ pub fn skipped_by_collect(path: &str) -> bool {
 fn reserved_digit(value: &str) -> bool {
     matches!(
         value,
-        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+        "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
     )
 }
 
