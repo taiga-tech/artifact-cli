@@ -6,7 +6,7 @@ use crate::commands::sync::typed::exclude_type_files;
 use crate::commands::Context;
 use crate::config::{Project, State};
 use crate::error::{Error, Result};
-use crate::files::collect;
+use crate::files::{collect, skipped_by_collect, Bundle};
 use crate::id::{artifact_id, validate_version};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -165,6 +165,7 @@ pub(in crate::commands) async fn push_checked(
         validate_version(base)?;
     }
     let bundle = collect(&source)?;
+    reject_skipped(&source, saved_state.as_ref(), &bundle)?;
     if expected_hashes.is_some_and(|expected| expected != &bundle.sha256) {
         return Err(Error::Validation("Files changed after the watch debounce interval. No upload was performed; restart watch when the source is stable.".into()));
     }
@@ -282,4 +283,20 @@ pub(in crate::commands) async fn push_checked(
         result["message"] = json!("Artifact updated. No project configuration was present; use the returned version as --base-version next time.");
     }
     Ok(result)
+}
+
+/// A pulled file under a directory that collection skips would be deleted by
+/// the replacing deploy. Refuse while the file is still present locally.
+fn reject_skipped(source: &Path, saved: Option<&State>, bundle: &Bundle) -> Result<()> {
+    let skipped: Vec<&str> = saved
+        .iter()
+        .flat_map(|state| state.sha256.keys())
+        .filter(|path| !bundle.sha256.contains_key(*path) && skipped_by_collect(path))
+        .filter(|path| std::fs::symlink_metadata(source.join(path)).is_ok())
+        .map(String::as_str)
+        .collect();
+    if skipped.is_empty() {
+        return Ok(());
+    }
+    Err(Error::Validation(format!("Source collection skips node_modules and target directories, so pushing would delete these files from the artifact: {}. No upload was performed; move them to another directory first.", skipped.join(", "))))
 }
