@@ -27,7 +27,7 @@
 | `6`        | サービスが一時的に拒否した、または上限に達したと応答した     | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit`                                                                                                                     |
 
 - 部分失敗：途中まで成功してから失敗した場合、`--json` の出力には、完了した作業（`uploaded` など）と `ok: false`、`error` が入ります。終了コードは、`--split` と同じく原因のエラーの終了コードです。例えば `assets upload` の2件目が `outcome_unknown` なら終了コード5です。ただし `create` と `create --type` で、artifactを作ったあとの手順（共有設定の確認、pull、ローカルへの保存）が失敗した場合は、原因にかかわらず終了コード1です。再実行するとartifactがもう一つできるためです。`error.code` には原因のコード（`rate_limited` など）が入り、`hint` は再実行せずに `artifact_id` を使うよう案内します。通常の表示でも、同じ内容をJSONで標準出力に表示します。
-- `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback`・`file replace`・`file patch` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
+- `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を、同じ内容のまま送り直せます。`create`・`create --type`・`rollback`・`file replace`・`file patch` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
 - `share` の変更（`--mode`・`--add`・`--remove`）：変更の送信に加えて、送信後の確認の読み取りに失敗した場合も、失敗の種類（429・401 などを含む）を問わず `outcome_unknown` になります。変更はすでに反映されているかもしれません。送り直しの対象外です。引数を付けない `share` で、反映されたかを確認します。
 - 結果を確認できない2xx応答：サービスが2xxを返しても、本文から反映の有無を判断できない書き込みは、`unexpected_response`（終了コード1）ではなく `outcome_unknown`（終了コード5）にします。対象は次のとおりです。確認先は `hint` に出ます。どれも同じコマンドをそのまま再実行せず、確認してから必要なときだけやり直します。
   - `rename`：応答に新しいバージョンがない。`history` と `info` で確かめます。
@@ -358,7 +358,7 @@ artifact push --resend-attempt "$ATTEMPT_ID"
 - `--title` / `--label`: 利用者はタイトルまたはバージョンラベルを指定できます。`--title` を省略した場合、CLIは配信先の既存タイトルを保持します。
 - `--base-version`: CLIは保存した更新基準より、この明示値を優先します。
 - `--dry-run`: CLIはローカルで検証します。基準バージョンが未設定の場合、CLIは `requires_base_version: true` を返します。
-- `--resend-attempt ATTEMPT_ID`: 結果が不明（`outcome_unknown`）だった更新を、同じ `attempt_id` で送り直します。`--dry-run` とは同時に指定できません。詳しくは下の「結果が不明な更新の再送」を参照してください。
+- `--resend-attempt ATTEMPT_ID`: 結果が不明（`outcome_unknown`）だった更新を、同じ `attempt_id` で送り直します。送れるのは、その試行と同じArtifact・基準バージョン・ファイルの場合だけです。`--dry-run` とは同時に指定できません。詳しくは下の「結果が不明な更新の再送」を参照してください。
 
 `create`、`push`、`rollback` の結果には、`attempt_id` と `replayed` が含まれます。`create --type` の結果には `replayed` だけが含まれます。
 
@@ -369,6 +369,15 @@ CLIは更新直前に現在の配信バージョンと基準を比較し、送�
 ### 結果が不明な更新の再送
 
 通信断、HTTP 408・5xx、不完全な応答のときは、更新が反映されたかどうかを判断できません。この場合、CLIは終了コード5で `outcome_unknown` と `attempt_id` を返し、自動では再送しません。
+
+CLIは `push` の送信直前に、その試行の記録を `attempts/<attempt_id>.json` に書きます。記録の内容は `attempt_id`、更新先の `artifact_id`、`base_version`、送ったArtifact自身のファイル（型のファイルを除く）のパスごとのSHA-256です。保存先のディレクトリは[ログ](#ログ)と同じ順で決まります（`$XDG_CONFIG_HOME/artifact-cli/attempts/`、次に `~/.config/artifact-cli/attempts/`）。Unixではディレクトリを所有者だけが読める権限で作ります。
+
+- 送信が成功したとき、または競合・入力エラーなど結果が確定したときは、記録を消します。
+- 結果が不明なとき（`outcome_unknown`）と `publish_settling` のときは、再送に使うため記録を残します。結果を確かめないままの記録は自動では消えません。
+- 記録を書けないときは、deployを送らずに止めます（ファイルを先に預ける経路では、預け入れは済んでいますが、何も公開されません）。
+- `--dry-run` は記録を書きません。
+
+`push --resend-attempt` は、送信の前に記録と照合します。記録がない場合や、更新先・基準バージョン・送るファイルのSHA-256のどれかが記録と違う場合は、何も送らずに `invalid_input`（終了コード2）で止めます。最初の送信の後にローカルのファイルを変えた場合、別のマシンや別の `XDG_CONFIG_HOME` で実行した場合、`file replace` と `file patch` の `attempt_id`（記録しません）がこれに当たります。この場合は `history` で反映されたかを確認し、必要なら新しい基準バージョンで通常の `push` を実行します。
 
 `push --resend-attempt <attempt_id>` を実行すると、CLIは同じ `attempt_id` に `resend=1` を付けて送ります。最初の送信がすでに反映され、そのバージョンがライブであれば、サービスはもう一度反映せず、そのバージョンを `replayed: true` で返します。その後にさらに新しいバージョンがある場合は、`version_conflict` になります（2026-12-01に実環境で確認）。再送では、反映済みならライブ版が進んでいるため、更新前のバージョン比較を省きます。競合の検出はサービス側の `baseVersion` の確認に任せます。
 

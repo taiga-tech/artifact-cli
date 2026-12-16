@@ -1,0 +1,79 @@
+//! Tie each push attempt to what it sent, so `push --resend-attempt` resends
+//! only the same files to the same artifact from the same base version.
+use crate::api::{Attempt, Deployment};
+use crate::config::AttemptRecord;
+use crate::error::{Error, Refusal, Result};
+use std::collections::BTreeMap;
+
+/// The record of the attempt being resent. Refused before any request when
+/// this CLI kept none, or it names another artifact or base version.
+pub(super) fn recorded(
+    attempt: &Attempt,
+    artifact: &str,
+    base: Option<&str>,
+) -> Result<AttemptRecord> {
+    let record = AttemptRecord::load(&attempt.id())?.ok_or_else(|| {
+        refuse(
+            attempt,
+            "has no record of this attempt with an unknown outcome",
+        )
+    })?;
+    if record.artifact_id != artifact || Some(record.base_version.as_str()) != base {
+        return Err(refuse(
+            attempt,
+            "recorded this attempt for another artifact or base version",
+        ));
+    }
+    Ok(record)
+}
+
+/// Refuse a resend whose files differ from those the attempt sent.
+pub(super) fn same_files(
+    attempt: &Attempt,
+    record: &AttemptRecord,
+    sha256: &BTreeMap<String, String>,
+) -> Result<()> {
+    if &record.sha256 != sha256 {
+        return Err(refuse(attempt, "recorded other files for this attempt"));
+    }
+    Ok(())
+}
+
+/// Record a new attempt right before it is sent.
+pub(super) fn record(
+    attempt: &Attempt,
+    artifact: &str,
+    base: &str,
+    sha256: &BTreeMap<String, String>,
+) -> Result<()> {
+    AttemptRecord {
+        attempt_id: attempt.id(),
+        artifact_id: artifact.to_owned(),
+        base_version: base.to_owned(),
+        sha256: sha256.clone(),
+    }
+    .save()
+}
+
+/// Forget the attempt once the deploy answered definitively. Keep it while a
+/// resend is still the way to learn the outcome.
+pub(super) fn settle(attempt: &Attempt, outcome: &Result<Deployment>) {
+    let open = matches!(
+        outcome,
+        Err(Error::OutcomeUnknown { .. }
+            | Error::Refused {
+                kind: Refusal::PublishSettling,
+                ..
+            })
+    );
+    if !open {
+        AttemptRecord::remove(&attempt.id());
+    }
+}
+
+fn refuse(attempt: &Attempt, reason: &str) -> Error {
+    Error::Validation(format!(
+        "This CLI {reason} ({}). Nothing was sent. Check artifact history, then push normally with a fresh base version.",
+        attempt.id()
+    ))
+}
