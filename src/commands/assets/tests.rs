@@ -54,6 +54,7 @@ fn only_regular_files_of_an_accepted_size_are_uploaded() {
     let svg = dir.path().join("big.svg");
     fs::write(&svg, vec![b'a'; 2 * 1024 * 1024 + 1]).unwrap();
     assert!(check_file(&svg, "image/svg+xml").is_err());
+    assert!(check_file(&svg, "image/svg+xml; charset=utf-8").is_err());
     assert!(check_file(&svg, "text/plain").is_ok());
     assert!(check_file(dir.path(), "text/plain").is_err());
     assert!(check_file(&dir.path().join("missing.png"), "image/png").is_err());
