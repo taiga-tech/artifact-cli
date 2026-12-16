@@ -66,6 +66,20 @@ pub fn decoded_len(file: &UploadFile) -> usize {
     }
 }
 
+/// The sha256 of each file's original bytes, by path. Unlike an encoded
+/// bundle it accepts any bytes, as pulled remote files may be.
+pub fn hashes(files: &[FileBytes]) -> BTreeMap<String, String> {
+    files
+        .iter()
+        .map(|file| {
+            (
+                file.path.clone(),
+                format!("{:x}", Sha256::digest(&file.bytes)),
+            )
+        })
+        .collect()
+}
+
 /// Validate and encode original bytes using the Frame manifest format.
 pub fn bundle_from_files(files: &[FileBytes]) -> Result<Bundle> {
     validate_set(files.iter().map(|file| file.path.as_str()))?;

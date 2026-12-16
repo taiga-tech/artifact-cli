@@ -1,7 +1,7 @@
 use crate::commands::{local, Context};
 use crate::config::{compare_hashes, Project};
 use crate::error::Result;
-use crate::files::{bundle_from_files, collect};
+use crate::files::{collect, hashes};
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -20,9 +20,11 @@ pub(super) async fn diff_remote(context: &Context, start: &Path) -> Result<Value
         .client()?
         .snapshot(&project.config.artifact, None)
         .await?;
-    let remote = bundle_from_files(&snapshot.assets)?;
+    // The snapshot's paths are already validated. Hash its bytes as pull does,
+    // without the upload encoding rules that pulled files need not meet.
+    let remote = hashes(&snapshot.assets);
     Ok(
         json!({"artifact_id":project.config.artifact,"version":snapshot.metadata.version,"remote_checked":true,
-        "comparison":"local_against_remote","changes":compare_hashes(&local.sha256,&remote.sha256)}),
+        "comparison":"local_against_remote","changes":compare_hashes(&local.sha256,&remote)}),
     )
 }
