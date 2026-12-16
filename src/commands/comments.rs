@@ -119,7 +119,7 @@ async fn reply(
     // (409 summon_already_answered). An explicit --id retries an earlier post,
     // which the service deduplicates, so it is still sent.
     if client_id.is_none() && thread["answered"] == json!(true) {
-        return Err(Error::AlreadyAnswered);
+        return Err(Error::AlreadyAnswered { retried: false });
     }
     let answers_summon = thread["awaiting_claude"] == json!(true);
     let retried = client_id.is_some();
@@ -130,12 +130,9 @@ async fn reply(
     {
         // A retried reply that had landed makes the thread answered, so the
         // service may refuse the retry instead of answering `replayed`.
-        Err(Error::AlreadyAnswered) if retried => {
-            let mut error = Error::AlreadyAnswered.as_json();
-            error["error"]["hint"] = json!("This retry may have been refused because the earlier attempt was posted. Run comments list --thread <thread> to see whether a Claude reply is there before acting again.");
-            error["thread_id"] = json!(thread_id);
-            error["id"] = json!(client_id);
-            return Ok(error);
+        Err(Error::AlreadyAnswered { .. }) if retried => {
+            let retried = Error::AlreadyAnswered { retried: true };
+            return Err(retried.partial(json!({"thread_id": thread_id, "id": client_id})));
         }
         other => other?,
     };
@@ -157,13 +154,11 @@ async fn resolve(context: &Context, input: &str, threads: &[String]) -> Result<V
                 return Err(error);
             }
             // Report the threads already resolved instead of hiding them behind the error.
-            return Ok(json!({
-                "ok": false,
+            return Err(error.partial(json!({
                 "artifact_id": id,
                 "resolved": resolved,
                 "failed_thread": thread,
-                "error": error.as_json()["error"],
-            }));
+            })));
         }
         resolved.push(thread.clone());
     }

@@ -2,10 +2,12 @@
 use crate::api::StageFile;
 use crate::commands::label::validate_label;
 use crate::commands::stage::STAGE_FILE_MAX;
+use crate::config::State;
 use crate::error::{Error, Result};
-use crate::files::{decoded_len, Bundle, MAX_BYTES, MAX_FILES};
+use crate::files::{decoded_len, skipped_by_collect, Bundle, MAX_BYTES, MAX_FILES};
 use crate::id::{artifact_id, validate_version};
 use serde_json::{json, Map, Value};
+use std::path::Path;
 
 /// Room kept in a direct request for what is added after the route is chosen
 /// (a capability declaration, a reserved ID).
@@ -148,13 +150,53 @@ pub(in crate::commands) fn preview(
     )
 }
 
-pub(in crate::commands) fn record_saved(result: &mut Value, saved: Result<()>) {
+/// Record in `result` whether the local state was saved after a remote write.
+pub(in crate::commands) fn record_saved(result: &mut Value, saved: Result<()>) -> Result<()> {
     result["local_state_saved"] = json!(saved.is_ok());
-    if let Err(error) = saved {
-        result["ok"] = json!(false);
+    saved.map_err(|error| {
         result["remote_written"] = json!(true);
-        result["error"] = json!({"code":"local_metadata_write_failed","message":error.to_string()});
         result["local_state_error"] = json!(error.to_string());
         result["message"] = json!("The remote write succeeded but local metadata could not be saved. Keep artifact_id and version. Do not repeat create.");
+        Error::LocalStateNotSaved(Box::new(error))
+    })
+}
+
+/// A pulled file under a directory that collection skips would be deleted by
+/// the replacing deploy. Refuse while the file is still present locally. Files
+/// the type owns are kept by a replace upload, so `type_owned` exempts them.
+pub(in crate::commands) fn reject_skipped(
+    source: &Path,
+    saved: Option<&State>,
+    bundle: &Bundle,
+    type_owned: impl Fn(&str) -> bool,
+) -> Result<()> {
+    let mut skipped = Vec::new();
+    for path in saved.iter().flat_map(|state| state.sha256.keys()) {
+        if bundle.sha256.contains_key(path) || !skipped_by_collect(path) || type_owned(path) {
+            continue;
+        }
+        if present(&source.join(path))? {
+            skipped.push(path.as_str());
+        }
+    }
+    if skipped.is_empty() {
+        return Ok(());
+    }
+    Err(Error::Validation(format!("Source collection skips node_modules and target directories, so pushing would delete these files from the artifact: {}. No upload was performed; move them to another directory first.", skipped.join(", "))))
+}
+
+/// Only a confirmed absence counts as deleted; any other error stops the push.
+fn present(path: &Path) -> Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+            ) =>
+        {
+            Ok(false)
+        }
+        Err(error) => Err(error.into()),
     }
 }

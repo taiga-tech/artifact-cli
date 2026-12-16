@@ -110,7 +110,7 @@ async fn privacy_failure_preserves_created_id_and_does_not_repeat_post() {
         .expect(1)
         .mount(&server)
         .await;
-    let result = publish::create(
+    let error = publish::create(
         &context(&server),
         directory.path(),
         Some("Example".into()),
@@ -119,7 +119,9 @@ async fn privacy_failure_preserves_created_id_and_does_not_repeat_post() {
         None,
     )
     .await
-    .unwrap();
+    .unwrap_err();
+    let result = error.as_json();
+    assert_eq!(error.exit_code(), 1);
     assert_eq!(result["ok"], false);
     assert_eq!(result["artifact_id"], ID);
     assert_eq!(result["remote_created"], true);

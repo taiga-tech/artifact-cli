@@ -87,12 +87,13 @@ pub(in crate::commands) async fn watch(
         )
         .await;
         record::write_end(&outcome);
-        let mut result = outcome?;
-        if result.get("local_state_saved").and_then(Value::as_bool) != Some(true) {
-            result["ok"] = json!(false);
-            result["watch_stopped"] = json!(true);
-            return Ok(result);
-        }
+        let mut result = outcome.map_err(|error| match error {
+            Error::Partial { cause, mut result } => {
+                result["watch_stopped"] = json!(true);
+                Error::Partial { cause, result }
+            }
+            other => other,
+        })?;
         if once {
             return Ok(result);
         }

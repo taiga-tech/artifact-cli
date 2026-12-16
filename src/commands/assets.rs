@@ -165,10 +165,9 @@ async fn upload(
                 uploaded.push(asset);
             }
             Err(error) if !uploaded.is_empty() => {
-                return Ok(json!({
-                    "ok": false, "artifact_id": id, "uploaded": uploaded,
-                    "failed_file": path, "error": error.as_json()["error"],
-                }))
+                return Err(error.partial(json!({
+                    "artifact_id": id, "uploaded": uploaded, "failed_file": path,
+                })))
             }
             Err(error) => return Err(error),
         }
@@ -235,10 +234,9 @@ async fn delete(context: &Context, input: &str, assets: &[String]) -> Result<Val
         match client.delete_asset(&id, asset).await {
             Ok(deleted) => results.push(json!({"asset_id": asset, "deleted": deleted})),
             Err(error) if !results.is_empty() => {
-                return Ok(json!({
-                    "ok": false, "artifact_id": id, "results": results,
-                    "failed_asset": asset, "error": error.as_json()["error"],
-                }))
+                return Err(error.partial(json!({
+                    "artifact_id": id, "results": results, "failed_asset": asset,
+                })))
             }
             Err(error) => return Err(error),
         }

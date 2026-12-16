@@ -107,7 +107,9 @@ async fn a_failed_second_upload_reports_the_first() {
         files,
         content_type: None,
     };
-    let result = run(&context(&server), action).await.unwrap();
+    let error = run(&context(&server), action).await.unwrap_err();
+    let result = error.as_json();
+    assert_eq!(error.exit_code(), 1);
     assert_eq!(result["ok"], false);
     assert_eq!(result["uploaded"][0]["asset_id"], ASSET);
     assert_eq!(result["error"]["code"], "remote_error");

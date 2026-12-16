@@ -43,8 +43,9 @@ pub enum Error {
         "The artifact's published version does not declare the capability this operation needs."
     )]
     NotDeclared,
+    /// `retried`: the refused reply resent an `--id`, so the first send may have posted.
     #[error("Claude has already answered every request on this thread. A person must send it to Claude again before another reply.")]
-    AlreadyAnswered,
+    AlreadyAnswered { retried: bool },
     #[error("The document changed since --if-version, or it exists and the write needs --if-version. Read it with db get, then retry with its version.")]
     DocumentConflict,
     /// A change split into several writes stopped part-way. The earlier parts are live.
@@ -60,6 +61,14 @@ pub enum Error {
         cause: Box<Error>,
         artifact_id: String,
     },
+    /// The remote write succeeded but the local project state could not be saved.
+    #[error("{0}")]
+    LocalStateNotSaved(Box<Error>),
+    #[error("The resent attempt had already been applied, but its files could not be confirmed to match the local source.")]
+    ReplayDiffers,
+    /// A command stopped part-way. `result` holds the work already done.
+    #[error("{cause}")]
+    Partial { cause: Box<Error>, result: Value },
 }
 
 /// How a write with an unknown outcome can be retried safely.
@@ -148,9 +157,13 @@ impl Error {
             Self::Refused { kind, .. } => kind.code(),
             Self::TypeFileLocked => "type_file_locked",
             Self::NotDeclared => "capability_not_declared",
-            Self::AlreadyAnswered => "summon_already_answered",
+            Self::AlreadyAnswered { .. } => "summon_already_answered",
             Self::DocumentConflict => "version_conflict",
-            Self::SplitStopped { cause, .. } | Self::StagedCreate { cause, .. } => cause.code(),
+            Self::LocalStateNotSaved(_) => "local_metadata_write_failed",
+            Self::ReplayDiffers => "replay_differs",
+            Self::SplitStopped { cause, .. }
+            | Self::StagedCreate { cause, .. }
+            | Self::Partial { cause, .. } => cause.code(),
         }
     }
 
@@ -160,19 +173,33 @@ impl Error {
             | Self::Config(_)
             | Self::TypeFileLocked
             | Self::NotDeclared
-            | Self::AlreadyAnswered => 2,
+            | Self::AlreadyAnswered { .. } => 2,
             Self::Auth(_) | Self::Http { status: 401 } => 3,
             Self::Conflict | Self::DocumentConflict => 4,
             Self::OutcomeUnknown { .. } => 5,
-            Self::SplitStopped { cause, .. } | Self::StagedCreate { cause, .. } => {
-                cause.exit_code()
-            }
+            Self::SplitStopped { cause, .. }
+            | Self::StagedCreate { cause, .. }
+            | Self::Partial { cause, .. } => cause.exit_code(),
             Self::Refused { .. } => 6,
             _ => 1,
         }
     }
 
+    /// Wrap this error as the cause of a command that stopped after `result`.
+    pub fn partial(self, result: Value) -> Self {
+        Self::Partial {
+            cause: Box::new(self),
+            result,
+        }
+    }
+
     pub fn as_json(&self) -> Value {
+        if let Self::Partial { cause, result } = self {
+            let mut value = result.clone();
+            value["ok"] = json!(false);
+            value["error"] = cause.as_json()["error"].clone();
+            return value;
+        }
         if let Self::SplitStopped {
             cause,
             applied_versions,
@@ -201,6 +228,9 @@ impl Error {
                 value["error"]["hint"] = json!(
                     "Declare the capability the operation uses (for example push --capability user, or --capability assets for the asset store), then retry."
                 );
+            }
+            Self::AlreadyAnswered { retried: true } => {
+                value["error"]["hint"] = json!("This retry may have been refused because the earlier attempt was posted. Run comments list --thread <thread> to see whether a Claude reply is there before acting again.");
             }
             Self::OutcomeUnknown { attempt_id, retry } => {
                 value["error"]["attempt_id"] = json!(attempt_id);

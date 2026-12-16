@@ -26,13 +26,9 @@ async fn main() {
         .instrument(span.clone())
         .await
         .and_then(|value| output::success(value, json_output));
-    match result {
-        Ok(true) => (),
-        Ok(false) => std::process::exit(1),
-        Err(error) => {
-            span.in_scope(|| commands::record_failure(&error));
-            output::failure(&error, json_output);
-            std::process::exit(error.exit_code());
-        }
+    if let Err(error) = result {
+        span.in_scope(|| commands::record_failure(&error));
+        output::failure(&error, json_output);
+        std::process::exit(error.exit_code());
     }
 }

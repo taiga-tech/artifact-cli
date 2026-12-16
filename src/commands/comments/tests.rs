@@ -181,7 +181,9 @@ async fn a_partial_resolve_reports_what_was_resolved() {
         target: ID.into(),
         threads: vec!["th_1".into(), "th_2".into()],
     };
-    let result = run(&context(&server), action).await.unwrap();
+    let error = run(&context(&server), action).await.unwrap_err();
+    let result = error.as_json();
+    assert_eq!(error.exit_code(), 1);
     assert_eq!(result["ok"], false);
     assert_eq!(result["resolved"], json!(["th_1"]));
     assert_eq!(result["failed_thread"], "th_2");
@@ -207,9 +209,11 @@ async fn a_refused_retry_says_the_earlier_reply_may_have_posted() {
         .mount(&server)
         .await;
     let retry = "33333333-3333-4333-8333-333333333333";
-    let result = run(&context(&server), reply("th_open", Some(retry)))
+    let error = run(&context(&server), reply("th_open", Some(retry)))
         .await
-        .unwrap();
+        .unwrap_err();
+    let result = error.as_json();
+    assert_eq!(error.exit_code(), 2);
     assert_eq!(result["ok"], false);
     assert_eq!(result["error"]["code"], "summon_already_answered");
     assert_eq!(result["id"], retry);
