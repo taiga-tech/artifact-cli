@@ -44,6 +44,7 @@ async fn mount_source(server: &MockServer) {
                 {"path":"index.html","contentType":"text/html","size":2,"sha256":CHART},
                 {"path":"page.html","contentType":"text/html","size":2,"sha256":CHART},
                 {"path":"unchecked.png","contentType":"image/png"},
+                {"path":"lib/app.js","contentType":"text/javascript","size":2,"sha256":CHART},
                 {"path":"typed.js","contentType":"text/javascript","size":2,"sha256":CHART,"src":{"slug":"t","ver":"t1"}}
             ]
         })))
@@ -143,6 +144,21 @@ async fn files_that_must_not_be_copied_are_refused_before_anything_is_sent() {
             "page destination",
             "cannot be a copy destination",
         ),
+        (
+            "data/chart.png=img/chart.html",
+            "html destination",
+            "pages and XML",
+        ),
+        (
+            "data/chart.png=img/chart.exe",
+            "unsupported destination",
+            "not a supported file type",
+        ),
+        (
+            "data/chart.png=img/chart.jpg",
+            "other type",
+            "different file type",
+        ),
     ] {
         let error = file::run(
             &context(&server),
@@ -187,7 +203,8 @@ async fn a_copy_dry_run_reads_the_source_and_sends_nothing() {
         action(
             vec![],
             Some(SRC),
-            &["data/chart.png=img/chart.png"],
+            // The service may name a type differently from the extension table.
+            &["data/chart.png=img/chart.png", "lib/app.js=js/app.mjs"],
             false,
             true,
         ),
@@ -196,6 +213,7 @@ async fn a_copy_dry_run_reads_the_source_and_sends_nothing() {
     .unwrap();
     assert_eq!(result["copy"]["source_version"], "s9");
     assert_eq!(result["copy"]["files"][0]["to"], "img/chart.png");
+    assert_eq!(result["copy"]["files"][1]["to"], "js/app.mjs");
     assert_eq!(result["remote_written"], false);
     assert!(all_posts(&server).await.is_empty());
 }
