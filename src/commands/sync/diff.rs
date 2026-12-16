@@ -3,12 +3,18 @@ use crate::config::{compare_hashes, Project};
 use crate::error::Result;
 use crate::files::{bundle_from_files, collect};
 use serde_json::{json, Value};
+use std::path::Path;
 
 pub(in crate::commands) async fn diff(context: &Context, remote: bool) -> Result<Value> {
     if !remote {
         return local::status();
     }
-    let project = Project::required(&std::env::current_dir()?)?;
+    diff_remote(context, &std::env::current_dir()?).await
+}
+
+/// Compare the project found from `start` with the live remote files.
+pub(super) async fn diff_remote(context: &Context, start: &Path) -> Result<Value> {
+    let project = Project::required(start)?;
     let local = collect(&project.source()?)?;
     let snapshot = context
         .client()?
