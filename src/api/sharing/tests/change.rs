@@ -199,3 +199,47 @@ async fn set_members_is_refused_while_sharing_is_frozen() {
         "no PATCH"
     );
 }
+
+/// The PATCH succeeded, so sharing may already have changed even though the
+/// follow-up read failed. That is an unknown outcome, not an ordinary failure.
+async fn failing_verification(server: &MockServer, before: Value) {
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/perm/{ID}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(before))
+        .up_to_n_times(1)
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/perm/{ID}")))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(server)
+        .await;
+    Mock::given(method("PATCH"))
+        .and(path(format!("/api/frame/perm/{ID}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .expect(1)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn failed_verification_after_a_mode_change_is_an_unknown_outcome() {
+    let server = MockServer::start().await;
+    failing_verification(&server, settings("owner", &[])).await;
+    let error = ApiClient::mock(&server.uri())
+        .set_sharing(ID, "org")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::OutcomeUnknown { .. }), "{error:?}");
+}
+
+#[tokio::test]
+async fn failed_verification_after_a_member_change_is_an_unknown_outcome() {
+    let server = MockServer::start().await;
+    failing_verification(&server, settings("owner", &[])).await;
+    let error = ApiClient::mock(&server.uri())
+        .set_members(ID, &change(&[ALICE], &[], Access::Comment))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::OutcomeUnknown { .. }), "{error:?}");
+}
