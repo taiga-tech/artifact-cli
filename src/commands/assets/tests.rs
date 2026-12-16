@@ -113,6 +113,44 @@ async fn a_failed_second_upload_reports_the_first() {
     assert_eq!(result["error"]["code"], "remote_error");
 }
 
+#[tokio::test]
+async fn an_unknown_second_upload_exits_as_an_unknown_outcome() {
+    let server = MockServer::start().await;
+    let first = b"first".to_vec();
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "opaque_id":ASSET,"sha256":format!("{:x}", Sha256::digest(&first))
+        })))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&server)
+        .await;
+    let dir = tempfile::tempdir().unwrap();
+    let files: Vec<PathBuf> = ["a.txt", "b.txt"]
+        .iter()
+        .map(|name| dir.path().join(name))
+        .collect();
+    fs::write(&files[0], &first).unwrap();
+    fs::write(&files[1], b"second").unwrap();
+    let action = AssetAction::Upload {
+        target: ID.into(),
+        files: files.clone(),
+        content_type: None,
+    };
+    let error = run(&context(&server), action)
+        .await
+        .expect_err("a partial upload is an error");
+    assert_eq!(error.exit_code(), 5);
+    let value = error.as_json();
+    assert_eq!(value["ok"], false);
+    assert_eq!(value["uploaded"].as_array().unwrap().len(), 1);
+    assert_eq!(value["failed_file"], json!(files[1]));
+    assert_eq!(value["error"]["code"], "outcome_unknown");
+}
+
 async fn download_server(served: &[u8], listed: &[u8]) -> MockServer {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
