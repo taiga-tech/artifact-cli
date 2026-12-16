@@ -538,7 +538,7 @@ artifact assets delete "$ARTIFACT_ID" "$ASSET_ID" --yes
   - 送れるのは、シンボリックリンクではない通常のファイルで、1バイト以上20 MiB以下です（SVGは2 MiB以下）。
   - 種類は拡張子から決めます。対応する拡張子は png・jpg・gif・webp・svg・mp4・webm・pdf・woff2・woff・ttf・otf・csv・md・json・txt・css・js です。それ以外は `--type` で指定します。
   - CLIは、送る前にすべてのファイルを確かめます。
-  - 保存された `sha256` は、送ったデータと照合します。ただしSVGはサービスが安全な形に書き換えるため、照合しません。その場合は `sanitized: true` を返します。
+  - 保存された `sha256` は、送ったデータと照合します。一致しなければ、データは保存されていますが中身を確かめられないため `outcome_unknown` を返します。ただしSVGはサービスが安全な形に書き換えるため、照合しません。その場合は `sanitized: true` を返します。
   - 途中で失敗した場合は、`ok: false` と、それまでに追加したもの（`uploaded`）を返します。
 - `get`：データを `--output` の新しいファイルに保存します。
   - 既存のファイルやシンボリックリンクには書き込みません。

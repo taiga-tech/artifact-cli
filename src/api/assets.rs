@@ -126,9 +126,9 @@ impl ApiClient {
         // The service sanitizes SVG, so its stored bytes legitimately differ.
         let sanitized = content_type == "image/svg+xml" && !matches && asset["sha256"].is_string();
         if !matches && !sanitized {
-            return Err(Error::Protocol(
-                "The stored asset's sha256 does not match the uploaded file".into(),
-            ));
+            // The service accepted the upload, so an asset is stored, but not
+            // provably the bytes sent: `assets list` shows what it holds.
+            return Err(unknown_asset());
         }
         asset["sanitized"] = json!(sanitized);
         Ok(asset)
