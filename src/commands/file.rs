@@ -119,8 +119,12 @@ async fn get(
 fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     // create_new fails on an existing file or link, so nothing is overwritten or followed.
     let mut output = OpenOptions::new().write(true).create_new(true).open(path)?;
-    output.write_all(bytes)?;
-    output.sync_all()?;
+    // Remove a partial file, so a rerun is not refused because the path exists.
+    if let Err(error) = output.write_all(bytes).and_then(|()| output.sync_all()) {
+        drop(output);
+        let _ = std::fs::remove_file(path);
+        return Err(error.into());
+    }
     Ok(())
 }
 
