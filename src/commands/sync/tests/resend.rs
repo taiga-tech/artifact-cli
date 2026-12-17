@@ -225,3 +225,34 @@ async fn invalid_or_dry_run_resends_send_nothing() {
 }
 
 mod typed;
+
+/// A rate-limited resend says nothing about the original send, so the record
+/// stays and the attempt can be resent once the limit clears.
+#[tokio::test]
+async fn a_rate_limited_resend_keeps_the_attempt_resendable() {
+    let directory = edited_project();
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/{ID}")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"ver":"v1","live":"v1","title":"Example"})),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/api/frame/deploy/direct"))
+        .and(query_param("resend", "1"))
+        .respond_with(ResponseTemplate::new(429))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    mount_unknown_first_send(&server).await;
+    let context = context(&server);
+    let attempt = unknown_attempt(&context, options(&directory, None, false)).await;
+    for _ in 0..2 {
+        let result = publish::push(&context, options(&directory, Some(&attempt), false)).await;
+        assert!(matches!(result, Err(Error::Refused { .. })), "{result:?}");
+    }
+    assert_eq!(resends(&server).await, 2);
+}
