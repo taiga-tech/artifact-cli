@@ -218,6 +218,40 @@ async fn a_copy_dry_run_reads_the_source_and_sends_nothing() {
     assert!(all_posts(&server).await.is_empty());
 }
 
+/// Files whose extension the CLI does not know (a type or another client can
+/// create them) still copy when the destination keeps a compatible name.
+#[tokio::test]
+async fn files_without_a_known_extension_copy_when_the_type_cannot_change() {
+    let server = serve("v1").await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/{SRC}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "ver":"s9","live":"s9","title":"Source","favicon":"*","assetToken":"asset-token",
+            "files":[
+                {"path":"index.html","contentType":"text/html","size":2,"sha256":CHART},
+                {"path":"LICENSE","contentType":"text/plain","size":2,"sha256":CHART},
+                {"path":"data.bin","contentType":"application/octet-stream","size":2,"sha256":CHART}
+            ]
+        })))
+        .mount(&server)
+        .await;
+    let result = file::run(
+        &context(&server),
+        action(
+            vec![],
+            Some(SRC),
+            &["LICENSE", "data.bin=blob/x.bin"],
+            false,
+            true,
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result["copy"]["files"][0]["to"], "LICENSE");
+    assert_eq!(result["copy"]["files"][1]["to"], "blob/x.bin");
+    assert!(all_posts(&server).await.is_empty());
+}
+
 #[tokio::test]
 async fn copy_flags_must_go_together() {
     let server = serve("v1").await;
