@@ -110,11 +110,15 @@ impl ApiClient {
         Ok(after)
     }
 
-    /// Read the settings back after a PATCH was sent.
+    /// Read the settings back after a PATCH was sent. The change may already be
+    /// applied, so any failure here leaves the outcome unknown.
     async fn verify(&self, path: &str) -> Result<Value> {
         self.request(Method::GET, path, None, HeaderMap::new())
             .await
-            .map_err(uncertain_write)
+            .map_err(|_| Error::OutcomeUnknown {
+                attempt_id: None,
+                retry: crate::error::Retry::None,
+            })
     }
 
     pub async fn ensure_private(&self, id: &str) -> Result<()> {
