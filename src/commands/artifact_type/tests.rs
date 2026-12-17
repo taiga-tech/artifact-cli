@@ -120,3 +120,38 @@ async fn dry_run_is_offline_and_writes_nothing() {
     assert_eq!(result["title"], "deck");
     assert!(!output.exists());
 }
+
+#[tokio::test]
+async fn a_rate_limit_after_a_type_create_exits_without_inviting_a_retry() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path(format!("/api/frame/types/{TYPE}/create")))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"slug":ID,"version":"v1","read":"owner"})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/perm/{ID}")))
+        .respond_with(ResponseTemplate::new(429))
+        .mount(&server)
+        .await;
+    let directory = tempfile::tempdir().unwrap();
+    let error = create::create(
+        &context(&server),
+        TYPE,
+        Some("Deck".into()),
+        &directory.path().join("deck"),
+        false,
+    )
+    .await
+    .unwrap_err();
+    let result = error.as_json();
+    assert_eq!(error.exit_code(), 1);
+    assert_eq!(result["error"]["code"], "rate_limited");
+    assert_eq!(result["artifact_id"], ID);
+    let hint = result["error"]["hint"].as_str().unwrap_or_default();
+    assert!(hint.contains("Do not rerun create"), "{result}");
+}

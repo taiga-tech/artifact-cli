@@ -260,3 +260,34 @@ async fn pull_commits_original_files_configuration_and_baseline_together() {
     );
     assert!(!result.to_string().contains("secret-asset-token"));
 }
+
+/// After create succeeded, a failure that would normally mean "retry" (a rate
+/// limit here) must not exit with a retry code: rerunning create duplicates it.
+#[tokio::test]
+async fn a_rate_limit_after_create_exits_without_inviting_a_retry() {
+    let server = MockServer::start().await;
+    let directory = source();
+    deployment(&server, "v1").await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/perm/{ID}")))
+        .respond_with(ResponseTemplate::new(429))
+        .mount(&server)
+        .await;
+    let error = publish::create(
+        &context(&server),
+        directory.path(),
+        Some("Example".into()),
+        None,
+        false,
+        None,
+    )
+    .await
+    .unwrap_err();
+    let result = error.as_json();
+    assert_eq!(error.exit_code(), 1);
+    assert_eq!(result["error"]["code"], "rate_limited");
+    assert_eq!(result["artifact_id"], ID);
+    let hint = result["error"]["hint"].as_str().unwrap_or_default();
+    assert!(hint.contains("Do not rerun create"), "{result}");
+    assert!(!error.to_string().contains("retry."), "{error}");
+}
