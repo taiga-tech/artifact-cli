@@ -202,7 +202,7 @@ async fn set_members_is_refused_while_sharing_is_frozen() {
 
 /// The PATCH succeeded, so sharing may already have changed even though the
 /// follow-up read failed. That is an unknown outcome, not an ordinary failure.
-async fn failing_verification(server: &MockServer, before: Value) {
+async fn failing_verification(server: &MockServer, before: Value, status: u16) {
     Mock::given(method("GET"))
         .and(path(format!("/api/frame/perm/{ID}")))
         .respond_with(ResponseTemplate::new(200).set_body_json(before))
@@ -211,7 +211,7 @@ async fn failing_verification(server: &MockServer, before: Value) {
         .await;
     Mock::given(method("GET"))
         .and(path(format!("/api/frame/perm/{ID}")))
-        .respond_with(ResponseTemplate::new(500))
+        .respond_with(ResponseTemplate::new(status))
         .mount(server)
         .await;
     Mock::given(method("PATCH"))
@@ -225,7 +225,7 @@ async fn failing_verification(server: &MockServer, before: Value) {
 #[tokio::test]
 async fn failed_verification_after_a_mode_change_is_an_unknown_outcome() {
     let server = MockServer::start().await;
-    failing_verification(&server, settings("owner", &[])).await;
+    failing_verification(&server, settings("owner", &[]), 500).await;
     let error = ApiClient::mock(&server.uri())
         .set_sharing(ID, "org")
         .await
@@ -236,10 +236,28 @@ async fn failed_verification_after_a_mode_change_is_an_unknown_outcome() {
 #[tokio::test]
 async fn failed_verification_after_a_member_change_is_an_unknown_outcome() {
     let server = MockServer::start().await;
-    failing_verification(&server, settings("owner", &[])).await;
+    failing_verification(&server, settings("owner", &[]), 500).await;
     let error = ApiClient::mock(&server.uri())
         .set_members(ID, &change(&[ALICE], &[], Access::Comment))
         .await
         .unwrap_err();
     assert!(matches!(error, Error::OutcomeUnknown { .. }), "{error:?}");
+}
+
+/// Any failed read-back after the PATCH leaves the change unconfirmed, whatever
+/// the status: rate limits, expired sessions and missing pages included.
+#[tokio::test]
+async fn every_failed_verification_status_is_an_unknown_outcome() {
+    for status in [401, 403, 404, 429] {
+        let server = MockServer::start().await;
+        failing_verification(&server, settings("owner", &[]), status).await;
+        let error = ApiClient::mock(&server.uri())
+            .set_sharing(ID, "org")
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, Error::OutcomeUnknown { .. }),
+            "status {status}: {error:?}"
+        );
+    }
 }
