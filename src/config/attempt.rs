@@ -8,6 +8,12 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
+#[cfg(test)]
+thread_local! {
+    /// Makes `save` fail on this thread, as an unwritable config directory would.
+    pub(crate) static REFUSE_SAVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AttemptRecord {
@@ -37,6 +43,10 @@ impl AttemptRecord {
 
     /// Write the record once, before the attempt is sent.
     pub fn save(&self) -> Result<()> {
+        #[cfg(test)]
+        if REFUSE_SAVE.get() {
+            return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied).into());
+        }
         let path = path(&self.attempt_id)?;
         let parent = path
             .parent()

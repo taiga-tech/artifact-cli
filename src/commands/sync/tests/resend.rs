@@ -225,6 +225,7 @@ async fn invalid_or_dry_run_resends_send_nothing() {
 }
 
 mod typed;
+mod unrecorded;
 
 /// A rate-limited resend says nothing about the original send, so the record
 /// stays and the attempt can be resent once the limit clears.
