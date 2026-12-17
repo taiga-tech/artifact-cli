@@ -370,7 +370,7 @@ CLIは更新直前に現在の配信バージョンと基準を比較し、送�
 
 通信断、HTTP 408・5xx、不完全な応答のときは、更新が反映されたかどうかを判断できません。この場合、CLIは終了コード5で `outcome_unknown` と `attempt_id` を返し、自動では再送しません。
 
-CLIは `push` の送信直前に、その試行の記録を `attempts/<attempt_id>.json` に書きます。記録の内容は `attempt_id`、更新先の `artifact_id`、`base_version`、送ったArtifact自身のファイル（型のファイルを除く）のパスごとのSHA-256です。保存先のディレクトリは[ログ](#ログ)と同じ順で決まります（`$XDG_CONFIG_HOME/artifact-cli/attempts/`、次に `~/.config/artifact-cli/attempts/`）。Unixではディレクトリを所有者だけが読める権限で作ります。
+CLIは `push` の送信直前に、その試行の記録を `attempts/<attempt_id>.json` に書きます。記録の内容は `attempt_id`、更新先の `artifact_id`、`base_version`、送ったArtifact自身のファイル（型のファイルを除く）のパスごとのSHA-256です。保存先のディレクトリは[ログ](#ログ)と同じ順で決まります（`$XDG_CONFIG_HOME/artifact-cli/attempts/`、次に `~/.config/artifact-cli/attempts/`）。Unixではディレクトリを所有者だけが読める権限で作ります。記録を書けない場合（設定ディレクトリが読み取り専用など）も、`push` はそのまま送信し、結果に `attempt_recorded: false` を入れます。この試行は再送できないため、結果が不明になったときの `hint` は `--resend-attempt` ではなく履歴の確認を案内します。
 
 - 送信が成功したとき、または競合・入力エラーなど結果が確定したときは、記録を消します。
 - 結果が不明なとき（`outcome_unknown`）と、一時的な拒否（`publish_settling`・`rate_limited`・`plan_limit`）のときは、再送に使うため記録を残します。再送が一時的に拒否されても、元の送信が反映されたかは分からないままだからです。結果を確かめないままの記録は自動では消えません。

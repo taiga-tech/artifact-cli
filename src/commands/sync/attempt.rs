@@ -2,7 +2,7 @@
 //! only the same files to the same artifact from the same base version.
 use crate::api::{Attempt, Deployment};
 use crate::config::AttemptRecord;
-use crate::error::{Error, Refusal, Result};
+use crate::error::{Error, Refusal, Result, Retry};
 use std::collections::BTreeMap;
 
 /// The record of the attempt being resent. Refused before any request when
@@ -39,20 +39,40 @@ pub(super) fn same_files(
     Ok(())
 }
 
-/// Record a new attempt right before it is sent.
+/// Record a new attempt right before it is sent. A failed write is logged and
+/// returns `false`: the push goes on, and only a resend becomes unavailable.
 pub(super) fn record(
     attempt: &Attempt,
     artifact: &str,
     base: &str,
     sha256: &BTreeMap<String, String>,
-) -> Result<()> {
-    AttemptRecord {
+) -> bool {
+    let saved = AttemptRecord {
         attempt_id: attempt.id(),
         artifact_id: artifact.to_owned(),
         base_version: base.to_owned(),
         sha256: sha256.clone(),
     }
-    .save()
+    .save();
+    if saved.is_err() {
+        tracing::warn!(attempt_id = %attempt.id(), "attempt_record_not_saved");
+    }
+    saved.is_ok()
+}
+
+/// An attempt that was never recorded cannot be resent, so an unknown outcome
+/// points to history instead of `--resend-attempt`.
+pub(super) fn without_resend(error: Error, recorded: bool) -> Error {
+    match error {
+        Error::OutcomeUnknown {
+            attempt_id,
+            retry: Retry::PushResend,
+        } if !recorded => Error::OutcomeUnknown {
+            attempt_id,
+            retry: Retry::None,
+        },
+        other => other,
+    }
 }
 
 /// Forget the attempt once the deploy answered definitively. Keep it while a
