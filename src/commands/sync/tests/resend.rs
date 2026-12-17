@@ -224,6 +224,7 @@ async fn invalid_or_dry_run_resends_send_nothing() {
     assert!(server.received_requests().await.unwrap().is_empty());
 }
 
+mod settings;
 mod typed;
 mod unrecorded;
 
