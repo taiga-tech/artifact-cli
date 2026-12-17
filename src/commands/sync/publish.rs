@@ -5,7 +5,7 @@ use crate::commands::sync::declare::Declaration;
 use crate::commands::sync::payload::{plan, preview, record_saved, reject_skipped};
 use crate::commands::sync::typed::exclude_type_files;
 use crate::commands::Context;
-use crate::config::{Project, State};
+use crate::config::{AttemptRecord, Project, State};
 use crate::error::{Error, Result};
 use crate::files::collect;
 use crate::id::{artifact_id, validate_version};
@@ -240,13 +240,22 @@ pub(in crate::commands) async fn push_checked(
         type_files.contains_key(path)
     })?;
     let (upload, excluded) = exclude_type_files(&bundle, &type_files)?;
-    if let Some(record) = &record {
-        attempt::same_files(&attempt, record, &upload.sha256)?;
-    }
     let title = explicit_title
         .or(current.title)
         .or(configured_title)
         .unwrap_or_else(|| "Artifact".into());
+    let sending = AttemptRecord {
+        attempt_id: attempt.id(),
+        artifact_id: id.clone(),
+        base_version: base.clone(),
+        sha256: upload.sha256.clone(),
+        title: title.clone(),
+        label: options.label.clone(),
+        declaration: options.declaration.as_ref().map(Declaration::requested),
+    };
+    if let Some(record) = &record {
+        attempt::same_request(&attempt, record, &sending)?;
+    }
     let plan = plan(
         &upload,
         &title,
@@ -267,7 +276,7 @@ pub(in crate::commands) async fn push_checked(
         stage(&client, Some(&id), &staged, &mut None).await?;
     }
     // Without a record the push still deploys; only a resend becomes unavailable.
-    let recorded = record.is_some() || attempt::record(&attempt, &id, &base, &upload.sha256);
+    let recorded = record.is_some() || attempt::record(&sending);
     let deployed = client.deploy(&body, &attempt).await;
     attempt::settle(&attempt, &deployed);
     let deployed = deployed.map_err(|error| attempt::without_resend(error, recorded))?;

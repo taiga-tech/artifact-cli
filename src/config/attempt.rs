@@ -22,6 +22,11 @@ pub struct AttemptRecord {
     pub base_version: String,
     /// The artifact's own files sent, after type files were left out.
     pub sha256: BTreeMap<String, String>,
+    /// The title sent, resolved when `--title` was omitted.
+    pub title: String,
+    pub label: Option<String>,
+    /// The declaration flags as given, or `None` when none was given.
+    pub declaration: Option<serde_json::Value>,
 }
 
 impl AttemptRecord {
@@ -104,6 +109,9 @@ mod tests {
             artifact_id: "11111111-1111-4111-8111-111111111111".into(),
             base_version: "v1".into(),
             sha256: BTreeMap::from([("index.html".into(), "0".repeat(64))]),
+            title: "Example".into(),
+            label: None,
+            declaration: None,
         };
         record.save().unwrap();
         assert_eq!(AttemptRecord::load(ID).unwrap(), Some(record));

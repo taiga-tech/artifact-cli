@@ -1,9 +1,9 @@
 //! Tie each push attempt to what it sent, so `push --resend-attempt` resends
-//! only the same files to the same artifact from the same base version.
+//! only the same files and settings to the same artifact from the same base
+//! version.
 use crate::api::{Attempt, Deployment};
 use crate::config::AttemptRecord;
 use crate::error::{Error, Refusal, Result, Retry};
-use std::collections::BTreeMap;
 
 /// The record of the attempt being resent. Refused before any request when
 /// this CLI kept none, or it names another artifact or base version.
@@ -27,35 +27,40 @@ pub(super) fn recorded(
     Ok(record)
 }
 
-/// Refuse a resend whose files differ from those the attempt sent.
-pub(super) fn same_files(
+/// Refuse a resend that would send other files, title, label or declaration
+/// than the attempt did: a replay keeps what the first send published.
+pub(super) fn same_request(
     attempt: &Attempt,
     record: &AttemptRecord,
-    sha256: &BTreeMap<String, String>,
+    sending: &AttemptRecord,
 ) -> Result<()> {
-    if &record.sha256 != sha256 {
-        return Err(refuse(attempt, "recorded other files for this attempt"));
+    let differing: Vec<&str> = [
+        ("files", record.sha256 == sending.sha256),
+        ("title", record.title == sending.title),
+        ("label", record.label == sending.label),
+        ("declaration", record.declaration == sending.declaration),
+    ]
+    .into_iter()
+    .filter_map(|(field, same)| (!same).then_some(field))
+    .collect();
+    if !differing.is_empty() {
+        return Err(refuse(
+            attempt,
+            &format!(
+                "recorded a different {} for this attempt",
+                differing.join(", ")
+            ),
+        ));
     }
     Ok(())
 }
 
 /// Record a new attempt right before it is sent. A failed write is logged and
 /// returns `false`: the push goes on, and only a resend becomes unavailable.
-pub(super) fn record(
-    attempt: &Attempt,
-    artifact: &str,
-    base: &str,
-    sha256: &BTreeMap<String, String>,
-) -> bool {
-    let saved = AttemptRecord {
-        attempt_id: attempt.id(),
-        artifact_id: artifact.to_owned(),
-        base_version: base.to_owned(),
-        sha256: sha256.clone(),
-    }
-    .save();
+pub(super) fn record(sending: &AttemptRecord) -> bool {
+    let saved = sending.save();
     if saved.is_err() {
-        tracing::warn!(attempt_id = %attempt.id(), "attempt_record_not_saved");
+        tracing::warn!(attempt_id = %sending.attempt_id, "attempt_record_not_saved");
     }
     saved.is_ok()
 }
