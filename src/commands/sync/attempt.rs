@@ -76,17 +76,23 @@ pub(super) fn without_resend(error: Error, recorded: bool) -> Error {
 }
 
 /// Forget the attempt once the deploy answered definitively. Keep it while a
-/// resend is still the way to learn the outcome: an unknown outcome, or a
-/// temporary refusal, which says nothing about an earlier send of the attempt.
+/// resend is still the way to learn the outcome: an unknown outcome, a
+/// temporary refusal, or any failed resend except a conflict. A resend that
+/// fails says nothing about the earlier send; a conflict says it did not land,
+/// since a landed attempt is answered as a replay.
 pub(super) fn settle(attempt: &Attempt, outcome: &Result<Deployment>) {
-    let open = matches!(
-        outcome,
-        Err(Error::OutcomeUnknown { .. }
-            | Error::Refused {
-                kind: Refusal::PublishSettling | Refusal::RateLimited | Refusal::PlanLimit(_),
-                ..
-            })
-    );
+    let open = match outcome {
+        Ok(_) | Err(Error::Conflict) => false,
+        Err(_) if attempt.is_resend() => true,
+        Err(error) => matches!(
+            error,
+            Error::OutcomeUnknown { .. }
+                | Error::Refused {
+                    kind: Refusal::PublishSettling | Refusal::RateLimited | Refusal::PlanLimit(_),
+                    ..
+                }
+        ),
+    };
     if !open {
         AttemptRecord::remove(&attempt.id());
     }
