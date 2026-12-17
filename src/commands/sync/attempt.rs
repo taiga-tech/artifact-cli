@@ -56,13 +56,14 @@ pub(super) fn record(
 }
 
 /// Forget the attempt once the deploy answered definitively. Keep it while a
-/// resend is still the way to learn the outcome.
+/// resend is still the way to learn the outcome: an unknown outcome, or a
+/// temporary refusal, which says nothing about an earlier send of the attempt.
 pub(super) fn settle(attempt: &Attempt, outcome: &Result<Deployment>) {
     let open = matches!(
         outcome,
         Err(Error::OutcomeUnknown { .. }
             | Error::Refused {
-                kind: Refusal::PublishSettling,
+                kind: Refusal::PublishSettling | Refusal::RateLimited | Refusal::PlanLimit(_),
                 ..
             })
     );
