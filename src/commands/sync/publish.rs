@@ -110,7 +110,7 @@ pub(in crate::commands) async fn create(
     // An unconfirmed sharing state outranks a local save failure.
     match shared.and(saved) {
         Ok(()) => Ok(result),
-        Err(error) => Err(error.partial(result)),
+        Err(error) => Err(error.after_create(result)),
     }
 }
 

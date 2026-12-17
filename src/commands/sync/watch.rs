@@ -88,9 +88,17 @@ pub(in crate::commands) async fn watch(
         .await;
         record::write_end(&outcome);
         let mut result = outcome.map_err(|error| match error {
-            Error::Partial { cause, mut result } => {
+            Error::Partial {
+                cause,
+                mut result,
+                created,
+            } => {
                 result["watch_stopped"] = json!(true);
-                Error::Partial { cause, result }
+                Error::Partial {
+                    cause,
+                    result,
+                    created,
+                }
             }
             other => other,
         })?;

@@ -67,8 +67,14 @@ pub enum Error {
     #[error("The resent attempt had already been applied, but its files could not be confirmed to match the local source.")]
     ReplayDiffers,
     /// A command stopped part-way. `result` holds the work already done.
-    #[error("{cause}")]
-    Partial { cause: Box<Error>, result: Value },
+    /// `created` marks a failure after an artifact was created: rerunning would
+    /// create another one, so the exit code never invites a retry.
+    #[error("{}", if *created { format!("The artifact was created, but a follow-up step failed ({}). Do not rerun create.", cause.code()) } else { cause.to_string() })]
+    Partial {
+        cause: Box<Error>,
+        result: Value,
+        created: bool,
+    },
 }
 
 /// How a write with an unknown outcome can be retried safely.
@@ -179,7 +185,12 @@ impl Error {
             Self::OutcomeUnknown { .. } => 5,
             Self::SplitStopped { cause, .. }
             | Self::StagedCreate { cause, .. }
-            | Self::Partial { cause, .. } => cause.exit_code(),
+            | Self::Partial {
+                cause,
+                created: false,
+                ..
+            } => cause.exit_code(),
+            Self::Partial { created: true, .. } => 1,
             Self::Refused { .. } => 6,
             _ => 1,
         }
@@ -190,14 +201,33 @@ impl Error {
         Self::Partial {
             cause: Box::new(self),
             result,
+            created: false,
+        }
+    }
+
+    /// Wrap this error as a failure after an artifact was created.
+    pub fn after_create(self, result: Value) -> Self {
+        Self::Partial {
+            cause: Box::new(self),
+            result,
+            created: true,
         }
     }
 
     pub fn as_json(&self) -> Value {
-        if let Self::Partial { cause, result } = self {
+        if let Self::Partial {
+            cause,
+            result,
+            created,
+        } = self
+        {
             let mut value = result.clone();
             value["ok"] = json!(false);
             value["error"] = cause.as_json()["error"].clone();
+            if *created {
+                value["error"]["message"] = json!(self.to_string());
+                value["error"]["hint"] = json!("Do not rerun create: the artifact exists. Use artifact_id from this result to finish the remaining step.");
+            }
             return value;
         }
         if let Self::SplitStopped {

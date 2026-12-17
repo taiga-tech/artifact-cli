@@ -26,7 +26,7 @@
 | `5`        | 書き込みの結果が不明。反映されたかもしれない                 | `outcome_unknown`                                                                                                                                                                           |
 | `6`        | サービスが一時的に拒否した、または上限に達したと応答した     | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit`                                                                                                                     |
 
-- 部分失敗：途中まで成功してから失敗した場合、`--json` の出力には、完了した作業（`uploaded` など）と `ok: false`、`error` が入ります。終了コードは、`--split` と同じく原因のエラーの終了コードです。例えば `assets upload` の2件目が `outcome_unknown` なら終了コード5です。通常の表示でも、同じ内容をJSONで標準出力に表示します。
+- 部分失敗：途中まで成功してから失敗した場合、`--json` の出力には、完了した作業（`uploaded` など）と `ok: false`、`error` が入ります。終了コードは、`--split` と同じく原因のエラーの終了コードです。例えば `assets upload` の2件目が `outcome_unknown` なら終了コード5です。ただし `create` と `create --type` で、artifactを作ったあとの手順（共有設定の確認、pull、ローカルへの保存）が失敗した場合は、原因にかかわらず終了コード1です。再実行するとartifactがもう一つできるためです。`error.code` には原因のコード（`rate_limited` など）が入り、`hint` は再実行せずに `artifact_id` を使うよう案内します。通常の表示でも、同じ内容をJSONで標準出力に表示します。
 - `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback`・`file replace`・`file patch` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
 - `share` の変更（`--mode`・`--add`・`--remove`）：変更の送信に加えて、送信後の確認の読み取りに失敗した場合も、失敗の種類（429・401 などを含む）を問わず `outcome_unknown` になります。変更はすでに反映されているかもしれません。送り直しの対象外です。引数を付けない `share` で、反映されたかを確認します。
 - 結果を確認できない2xx応答：サービスが2xxを返しても、本文から反映の有無を判断できない書き込みは、`unexpected_response`（終了コード1）ではなく `outcome_unknown`（終了コード5）にします。対象は次のとおりです。確認先は `hint` に出ます。どれも同じコマンドをそのまま再実行せず、確認してから必要なときだけやり直します。

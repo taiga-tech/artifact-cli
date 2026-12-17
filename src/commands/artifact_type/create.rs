@@ -60,7 +60,7 @@ pub(in crate::commands) async fn create(
     if let Err(error) = client.ensure_private(&deployed.artifact_id).await {
         result["sharing_verified"] = json!(false);
         result["message"] = json!("The artifact was created, but owner-only access could not be confirmed. Review its Share menu. Do not retry create; use this artifact_id.");
-        return Err(error.partial(result));
+        return Err(error.after_create(result));
     }
     result["share_mode"] = json!("owner");
     result["shared"] = json!(false);
@@ -76,7 +76,7 @@ pub(in crate::commands) async fn create(
         Err(error) => {
             result["local_state_saved"] = json!(false);
             result["message"] = json!("The artifact was created but could not be pulled. Do not retry create; run artifact pull with this artifact_id.");
-            return Err(error.partial(result));
+            return Err(error.after_create(result));
         }
     }
     Ok(result)
