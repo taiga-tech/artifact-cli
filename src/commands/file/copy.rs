@@ -136,14 +136,25 @@ fn refused_type(content_type: &str) -> bool {
 /// name the same type: the type the service gave, or the one the source's own
 /// extension gives (the service may spell a type differently).
 fn destination_refusal(from: &str, to: &str, content_type: &str) -> Option<&'static str> {
+    let source = content_type_for(from).ok();
     let Ok(target) = content_type_for(to) else {
-        return Some("the destination's extension is not a supported file type");
+        // An extension outside the table only says nothing new when the source
+        // has the same one, or an unknown one too: the source's type is kept.
+        let unchanged = source.is_none() || extension(from) == extension(to);
+        return (!unchanged).then_some("the destination's extension is not a supported file type");
     };
     if refused_type(target) {
         return Some(PAGES);
     }
-    let same = target == essence(content_type) || content_type_for(from).ok() == Some(target);
+    let same = target == essence(content_type) || source == Some(target);
     (!same).then_some("the destination's extension names a different file type than the source")
+}
+
+fn extension(path: &str) -> Option<String> {
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
 }
 
 const PAGES: &str = "pages and XML documents are not copied because copied content skips local checks; read it and put it from a local file instead";
