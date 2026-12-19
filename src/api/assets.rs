@@ -243,7 +243,7 @@ impl ApiClient {
                 status: response.status().as_u16(),
             });
         }
-        let bytes = read_limited(response, MAX_ASSET_BYTES).await?;
+        let bytes = read_limited(response, MAX_ASSET_BYTES, self.idle).await?;
         if bytes.len() as u64 != size {
             return Err(Error::Protocol(
                 "Downloaded asset size does not match its listing".into(),
