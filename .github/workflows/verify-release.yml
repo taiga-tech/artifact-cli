@@ -1,13 +1,20 @@
 name: Verify release
 
 # Installs a published release on each supported platform, the way a user
-# would, and checks the checksum, the build attestation and the version.
+# would, and checks the checksum, the build attestation and the version. For a
+# release that ships the updater, it also checks the updater and runs
+# `artifact update --tag` to replace the install with another release.
 on:
   workflow_dispatch:
     inputs:
       tag:
         description: "Release tag to verify, for example v0.1.0"
         required: true
+        type: string
+      update_to:
+        description: "Release tag that artifact update installs, for example v0.1.0"
+        required: true
+        default: v0.1.0
         type: string
 
 permissions:
@@ -53,6 +60,7 @@ jobs:
     env:
       # Inputs are passed through the environment, never interpolated into scripts.
       TAG: ${{ inputs.tag }}
+      UPDATE_TO: ${{ inputs.update_to }}
       TARGET: ${{ matrix.target }}
       ARCHIVE: artifact-cli-${{ matrix.target }}.${{ matrix.archive }}
       GH_TOKEN: ${{ github.token }}
@@ -60,10 +68,12 @@ jobs:
     steps:
       - name: Validate the tag
         run: |
-          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "The tag must look like v0.1.0 or v0.1.0-rc.1."
-            exit 1
-          fi
+          for tag in "$TAG" "$UPDATE_TO"; do
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "The tags must look like v0.1.0 or v0.1.0-rc.1."
+              exit 1
+            fi
+          done
           echo "EXPECTED_VERSION=artifact ${TAG#v}" >> "$GITHUB_ENV"
           echo "WORK=$RUNNER_TEMP/verify" >> "$GITHUB_ENV"
 
@@ -169,3 +179,62 @@ jobs:
             exit 1
           fi
           "$EXECUTABLE" --help > /dev/null
+
+      - name: Check whether the release ships the updater
+        run: |
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qxF "artifact-cli-$TARGET-update"; then
+            echo "HAS_UPDATER=true" >> "$GITHUB_ENV"
+          else
+            echo "$TAG has no updater for $TARGET; the update checks are skipped."
+          fi
+
+      # The installer downloads the updater itself. Check its attestation and
+      # that the installed copy is the attested file.
+      - name: Check the updater's attestation and the installed copy
+        if: env.HAS_UPDATER == 'true'
+        run: |
+          asset="artifact-cli-$TARGET-update"
+          gh release download "$TAG" --pattern "$asset" --dir "$WORK"
+          gh attestation verify "$WORK/$asset" \
+            --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
+            --source-ref "refs/tags/$TAG"
+          installed="$(find "$RUNNER_TEMP/install" -type f \( -name artifact-cli-update -o -name artifact-cli-update.exe \) | head -n 1)"
+          if [ -z "$installed" ]; then
+            echo "The installer did not install artifact-cli-update."
+            exit 1
+          fi
+          sha256() {
+            if command -v sha256sum > /dev/null; then
+              sha256sum "$1" | awk '{print $1}'
+            else
+              shasum -a 256 "$1" | awk '{print $1}'
+            fi
+          }
+          if [ "$(sha256 "$WORK/$asset")" != "$(sha256 "$installed")" ]; then
+            echo "The installed updater differs from the attested $asset."
+            exit 1
+          fi
+          echo "The installed updater matches the attested $asset."
+
+      # On Windows, artifact starts the updater and exits so that artifact.exe
+      # can be replaced, so the step waits for the new version.
+      - name: Replace the install with artifact update
+        if: env.HAS_UPDATER == 'true' && inputs.update_to != inputs.tag
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/config
+          ARTIFACT_CLI_NO_MODIFY_PATH: "1"
+          AXOUPDATER_GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          "$EXECUTABLE" update --tag "$UPDATE_TO"
+          expected="artifact ${UPDATE_TO#v}"
+          for _ in $(seq 1 60); do
+            actual="$("$EXECUTABLE" --version 2> /dev/null || true)"
+            if [ "$actual" = "$expected" ]; then
+              echo "artifact update installed $UPDATE_TO: $actual"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Expected '$expected' after artifact update, got '$actual'."
+          exit 1

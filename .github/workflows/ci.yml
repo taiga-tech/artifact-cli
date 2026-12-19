@@ -84,7 +84,9 @@ jobs:
       - name: Install pinact with mise
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: 2026.11.8
+          version: 2026.12.8
           install_args: github:suzuki-shunsuke/pinact
       - name: Check all workflows
         run: mise run --skip-tools actions:check
+      - name: Check that pinned tool versions agree with mise.toml
+        run: mise run --skip-tools versions:check
