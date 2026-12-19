@@ -200,7 +200,7 @@ CLIは作成後に `.artifact.toml` と `.artifact-state.json` を保存しま�
 
 作成後の権限変更やローカル保存に失敗した場合でも、リモートの作成は完了している場合があります。呼び出し側は `artifact_id`、`remote_created`、`sharing_verified`、`local_state_saved` を確認します。利用者は同じ作成を繰り返す前に、返されたIDの状態を確認します。
 
-配信先への書き込み後にローカル保存が失敗した場合、CLIは `ok: false`、`remote_written: true`、`local_state_saved: false` と終了コード1（`error.code: local_metadata_write_failed`）を返します。続く権限確認にも失敗した場合は、権限確認のエラーとその終了コードを返します。CLIは完了した配信先の書き込みを取り消しません。この扱いは `push` にも適用します。
+配信先への書き込み後にローカル保存が失敗した場合、CLIは `ok: false`、`remote_written: true`、`local_state_saved: false` と終了コード1（`error.code: local_metadata_write_failed`）を返します。続く権限確認にも失敗した場合は、`error.code` が権限確認のエラーのコードになります。どちらの場合も、終了コードは原因にかかわらず1です（[終了コードとエラーコード](#終了コードとエラーコード)）。CLIは完了した配信先の書き込みを取り消しません。この扱いは `push` にも適用します。
 
 ## 型からの新規作成
 
@@ -228,7 +228,7 @@ artifact types instances Slides --scope mine --limit 20
 
 CLIは作成リクエストに毎回新しい冪等キーを付けます。CLIは作成後に閲覧権限を所有者のみに設定・確認し、続けて `--output` へ取得します。作成直後のArtifactは型のファイルだけを持ちます。利用者は型の `SKILL.md` に従ってArtifact自身のファイル（例: `project/` 以下）を追加し、`push` で反映します（[型付きArtifact](#型付きartifact)）。CLIはファイルの中身が型の形式に合っているかを検証しません。
 
-作成後の権限確認や取得に失敗した場合、CLIは `ok: false`、`remote_created: true` と作成済みの `artifact_id` を返します。終了コードは失敗した確認や取得のエラーの終了コードです。利用者は作成を繰り返さず、そのIDで `share` や `pull` を実行します。
+作成後の権限確認や取得に失敗した場合、CLIは `ok: false`、`remote_created: true` と作成済みの `artifact_id` を返します。終了コードは原因にかかわらず1で、`error.code` に失敗した確認や取得のエラーのコードが入ります（[終了コードとエラーコード](#終了コードとエラーコード)）。利用者は作成を繰り返さず、そのIDで `share` や `pull` を実行します。
 
 ## 実行環境の仕様（contract）
 
