@@ -655,6 +655,8 @@ artifact unpin "$ARTIFACT_ID"
 
 ```bash
 artifact update
+artifact update --prerelease
+artifact update --tag v0.1.0
 artifact update --dry-run --json
 ```
 
@@ -664,7 +666,9 @@ artifact update --dry-run --json
 - 同じディレクトリに `artifact-cli-update` がない場合は、何も実行せずに `invalid_input`（終了コード2）で止まります。Homebrew、npm、miseで導入した場合は、それぞれの更新コマンド（`brew upgrade artifact-cli`、`npm update -g @taiga-tech/artifact-cli`、`mise upgrade github:taiga-tech/artifact-cli`）を使います。
 - macOSとLinuxでは、`artifact` のプロセスが `artifact-cli-update` に置き換わります。表示と終了コードは `artifact-cli-update` のものです。
 - Windowsでは、実行中の `artifact.exe` を置き換えられないため、`artifact` は `artifact-cli-update` を起動してすぐに終了します。`artifact-cli-update` は同じコンソールで続けて動きます。終わったら `artifact --version` で確認します。
-- `--dry-run`: 実行する `artifact-cli-update` のパスを `updater` に返し、何も実行しません。ログも書きません。
+- `--tag`: 最新のリリースの代わりに、指定したタグのリリースを入れます。今より古いリリースも入れられます。`v0.1.0` や `v0.1.1-rc.1` の形だけを受け付けます。
+- `--prerelease`: 最新のリリースを探すときに、プレリリースも対象にします。`--tag` とは同時に指定できません。指定しない場合、プレリリースは対象外で、今より新しい正式版があるときだけ更新します。
+- `--dry-run`: 実行する `artifact-cli-update` のパスを `updater` に、渡す引数を `args` に返し、何も実行しません。ログも書きません。
 - `--json`: `artifact-cli-update` の出力はJSONではないため、`--dry-run` なしの `--json` は `invalid_input` で止めます。
 
 導入した方法ごとに、次の手順でアンインストールします。

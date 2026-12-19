@@ -49,7 +49,7 @@ mod unix {
         let updater = exe.parent().unwrap().join("artifact-cli-update");
         fs::write(
             &updater,
-            format!("#!/bin/sh\necho fixture-updater-ran\nexit {exit}\n"),
+            format!("#!/bin/sh\necho fixture-updater-ran \"$@\"\nexit {exit}\n"),
         )
         .unwrap();
         fs::set_permissions(&updater, fs::Permissions::from_mode(0o755)).unwrap();
@@ -64,6 +64,18 @@ mod unix {
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
             "fixture-updater-ran\n"
+        );
+    }
+
+    #[test]
+    fn a_tag_is_passed_to_the_updater() {
+        let (_dir, exe) = installed();
+        with_updater(&exe, 0);
+        let output = run(&exe, &["update", "--tag", "v0.1.0"]);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "fixture-updater-ran --tag v0.1.0\n"
         );
     }
 

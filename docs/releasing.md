@@ -111,6 +111,7 @@ gh attestation verify artifact-cli-x86_64-apple-darwin-update \
 
 ```bash
 gh workflow run verify-release.yml -f tag=v0.1.0
+gh workflow run verify-release.yml -f tag=v0.1.1-rc.1 -f update_to=v0.1.0
 ```
 
 | 実行環境           | ターゲット                   | 導入方法                 |
@@ -121,7 +122,15 @@ gh workflow run verify-release.yml -f tag=v0.1.0
 | `macos-15-intel`   | `x86_64-apple-darwin`        | シェルのインストーラ     |
 | `windows-2025`     | `x86_64-pc-windows-msvc`     | PowerShellのインストーラ |
 
-各ジョブは、アーカイブのSHA-256と、`release.yml` がタグから作ったattestationを `gh attestation verify` で確認し、インストーラで一時ディレクトリに導入します。インストーラはアーカイブを別に取得するため、導入した実行ファイルが検証済みのアーカイブ内のものと同じSHA-256であることを確認します。導入した `artifact --version` がタグのバージョンと一致することも確認します。ワークフローはリポジトリのコードを取得せず、外部のActionも使いません。workflowの手動起動はデフォルトブランチにあるファイルだけが対象なので、このファイルを `main` にマージした後に使えます。
+各ジョブは、アーカイブのSHA-256と、`release.yml` がタグから作ったattestationを `gh attestation verify` で確認し、インストーラで一時ディレクトリに導入します。インストーラはアーカイブを別に取得するため、導入した実行ファイルが検証済みのアーカイブ内のものと同じSHA-256であることを確認します。導入した `artifact --version` がタグのバージョンと一致することも確認します。
+
+Releaseに更新用の実行ファイル（`artifact-cli-<target>-update`）がある場合は、続けて次を確認します。v0.1.0のように更新用の実行ファイルがないReleaseでは、この確認を省きます。
+
+- 更新用の実行ファイルのattestationを、アーカイブと同じ条件で確認します。
+- インストーラが `artifact-cli-update` を導入し、その中身がattestationを確認したファイルと同じSHA-256であることを確認します。
+- `artifact update --tag <update_to>` で、導入を `update_to`（既定は `v0.1.0`）のリリースに入れ替え、`artifact --version` がそのバージョンになることを確認します。古いリリースを指定できるので、プレリリースが1つだけでも入れ替えを確かめられます。Windowsでは `artifact` が先に終了するため、最大2分待ちます。
+
+ワークフローはリポジトリのコードを取得せず、外部のActionも使いません。workflowの手動起動には、このファイルがデフォルトブランチにある必要があります。`--ref` にブランチを指定すると、そのブランチにあるファイルの内容で実行されます。
 
 ## miseから取得する
 

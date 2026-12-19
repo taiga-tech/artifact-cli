@@ -245,7 +245,13 @@ pub enum Command {
     },
     /// Update to the latest release with artifact-cli-update, which the installers put beside artifact.
     Update {
-        /// Show the updater that would run, without running it.
+        /// Install this release tag (for example v0.1.0) instead of the latest release, even an older one.
+        #[arg(long, conflicts_with = "prerelease")]
+        tag: Option<String>,
+        /// Also consider prereleases when finding the latest release.
+        #[arg(long)]
+        prerelease: bool,
+        /// Show the updater and arguments that would run, without running them.
         #[arg(long)]
         dry_run: bool,
     },

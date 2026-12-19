@@ -191,7 +191,11 @@ async fn dispatch(cli: Cli) -> Result<Value> {
             debounce_ms,
             once,
         } => sync::watch::watch(&context, interval_ms, debounce_ms, once, cli.json).await,
-        Command::Update { dry_run } => update::update(dry_run, cli.json),
+        Command::Update {
+            tag,
+            prerelease,
+            dry_run,
+        } => update::update(tag.as_deref(), prerelease, dry_run, cli.json),
     }
 }
 
