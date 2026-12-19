@@ -75,7 +75,7 @@ impl ApiClient {
                 status: response.status().as_u16(),
             });
         }
-        let bytes = read_limited(response, limit).await?;
+        let bytes = read_limited(response, limit, self.idle).await?;
         if entry.size.is_some_and(|size| size != bytes.len() as u64) {
             return Err(Error::Protocol(
                 "Downloaded file size does not match its manifest".into(),
@@ -117,8 +117,9 @@ impl ApiClient {
                 "Complete version manifest is unavailable; no files were written".into(),
             ));
         }
-        let raw: Value = serde_json::from_slice(&read_limited(response, MAX_BYTES).await?)
-            .map_err(|_| Error::Protocol("Invalid version file manifest".into()))?;
+        let raw: Value =
+            serde_json::from_slice(&read_limited(response, MAX_BYTES, self.idle).await?)
+                .map_err(|_| Error::Protocol("Invalid version file manifest".into()))?;
         if raw.get("ver").and_then(Value::as_str) != Some(metadata.version.as_str())
             || raw.get("narrowed").and_then(Value::as_bool) == Some(true)
         {

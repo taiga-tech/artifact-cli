@@ -6,7 +6,7 @@
 //! what the source's file list said before a deploy may refer to it.
 use crate::api::{ApiClient, Copied, CopyItem, FileInfo};
 use crate::error::{Error, Result};
-use crate::files::validate_path;
+use crate::files::{content_type_for, validate_path};
 use crate::id::artifact_id;
 use serde_json::{json, Value};
 
@@ -117,15 +117,47 @@ impl CopyPlan {
     }
 }
 
-fn refused_type(content_type: &str) -> bool {
-    let essence = content_type
+fn essence(content_type: &str) -> String {
+    content_type
         .split(';')
         .next()
         .unwrap_or("")
         .trim()
-        .to_lowercase();
+        .to_lowercase()
+}
+
+fn refused_type(content_type: &str) -> bool {
+    let essence = essence(content_type);
     essence.contains("html") || essence.ends_with("xml")
 }
+
+/// Why the destination path cannot hold the source file, if it cannot. The
+/// copy keeps the source's content type, so the destination's extension must
+/// name the same type: the type the service gave, or the one the source's own
+/// extension gives (the service may spell a type differently).
+fn destination_refusal(from: &str, to: &str, content_type: &str) -> Option<&'static str> {
+    let source = content_type_for(from).ok();
+    let Ok(target) = content_type_for(to) else {
+        // An extension outside the table only says nothing new when the source
+        // has the same one, or an unknown one too: the source's type is kept.
+        let unchanged = source.is_none() || extension(from) == extension(to);
+        return (!unchanged).then_some("the destination's extension is not a supported file type");
+    };
+    if refused_type(target) {
+        return Some(PAGES);
+    }
+    let same = target == essence(content_type) || source == Some(target);
+    (!same).then_some("the destination's extension names a different file type than the source")
+}
+
+fn extension(path: &str) -> Option<String> {
+    std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+}
+
+const PAGES: &str = "pages and XML documents are not copied because copied content skips local checks; read it and put it from a local file instead";
 
 /// Fix the source version and check every file named. Reads only.
 pub(in crate::commands) async fn plan(
@@ -152,9 +184,9 @@ pub(in crate::commands) async fn plan(
         } else if file.type_managed {
             Some("it belongs to the source artifact's type")
         } else if refused_type(&file.content_type) {
-            Some("pages and XML documents are not copied because copied content skips local checks; read it and put it from a local file instead")
+            Some(PAGES)
         } else {
-            None
+            destination_refusal(from, to, &file.content_type)
         };
         if let Some(why) = refusal {
             return Err(Error::Validation(format!(

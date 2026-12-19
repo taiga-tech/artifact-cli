@@ -38,6 +38,16 @@ fn unknown_asset() -> Error {
     }
 }
 
+/// Media types are case-insensitive and may carry parameters (`; charset=…`).
+fn is_svg(content_type: &str) -> bool {
+    content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .eq_ignore_ascii_case("image/svg+xml")
+}
+
 fn asset_write(error: Error) -> Error {
     match uncertain_write(error) {
         Error::OutcomeUnknown { .. } => Error::OutcomeUnknown {
@@ -124,11 +134,11 @@ impl ApiClient {
             .as_str()
             .is_some_and(|sha| sha.eq_ignore_ascii_case(&sent));
         // The service sanitizes SVG, so its stored bytes legitimately differ.
-        let sanitized = content_type == "image/svg+xml" && !matches && asset["sha256"].is_string();
+        let sanitized = is_svg(content_type) && !matches && asset["sha256"].is_string();
         if !matches && !sanitized {
-            return Err(Error::Protocol(
-                "The stored asset's sha256 does not match the uploaded file".into(),
-            ));
+            // The service accepted the upload, so an asset is stored, but not
+            // provably the bytes sent: `assets list` shows what it holds.
+            return Err(unknown_asset());
         }
         asset["sanitized"] = json!(sanitized);
         Ok(asset)
@@ -233,7 +243,7 @@ impl ApiClient {
                 status: response.status().as_u16(),
             });
         }
-        let bytes = read_limited(response, MAX_ASSET_BYTES).await?;
+        let bytes = read_limited(response, MAX_ASSET_BYTES, self.idle).await?;
         if bytes.len() as u64 != size {
             return Err(Error::Protocol(
                 "Downloaded asset size does not match its listing".into(),

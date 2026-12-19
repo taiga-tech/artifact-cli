@@ -33,7 +33,7 @@
   - `rename`：応答に新しいバージョンがない。`history` と `info` で確かめます。
   - `db set`・`db update`・`db edit`：応答に数値の `version` がない。`db get` で確かめます。`db delete` は、応答が JSON オブジェクトであることだけを確かめます（削除の応答の形は実機で確認していません）。
   - `db batch`：`results` がない、操作の数と合わない、または削除以外の操作に `version` がない。`db get` で各文書を確かめます。
-  - `assets upload`：応答に有効なアセットIDがない。`assets copy`：コピーした数と応答の数が合わない、または有効なIDがない。`assets delete`：`deleted: true` がない。`assets list` で確かめます。
+  - `assets upload`：応答に有効なアセットIDがない、またはSVG以外で応答の `sha256` が送ったデータと合わない。`assets copy`：コピーした数と応答の数が合わない、または有効なIDがない。`assets delete`：`deleted: true` がない。`assets list` で確かめます。
 - 終了コード6のエラー：サービスが `Retry-After` を返した場合は `retry_after_seconds` を、`plan_limit` の場合は上限の種類を `limit` に出力します。CLIは自動で再試行しません。deploy・共有設定の変更・削除・名前変更・ピン留めといった書き込みの503は、反映されたかを判断できないため、終了コード6ではなく `outcome_unknown` として扱います。
 - `type_file_locked`：型が管理するファイルを変更しようとしてサービスに拒否されました。Artifact自身のファイルだけを変更してください。
 - `capability_not_declared`：その操作に必要な機能（例：`profiles` には `user`、`assets` には `assets`）を、公開中のバージョンが宣言していません。`push --capability` で宣言してから再実行します。
@@ -129,6 +129,23 @@ grep ': attempt ' ~/.config/artifact-cli/logs/*.log
 
 認証情報、HTTPヘッダー、リクエストと応答の本文、URLのクエリ、ファイル取得用のURLは記録しません。エラーの `message` は、指定した値やファイルのパスを含むことがあるため記録しません。
 
+## 認証情報の読み取り
+
+CLIはClaude Codeが保存したアクセストークンを読み取り専用で参照します。
+
+| 実行環境                                         | CLIが読む保存先                                                                                            |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| macOS・標準設定                                  | `Claude Code-credentials` というmacOS Keychain項目。項目が存在しない場合だけ `~/.claude/.credentials.json` |
+| Linux・WSL                                       | `~/.claude/.credentials.json`                                                                              |
+| Windows                                          | `%USERPROFILE%\.claude\.credentials.json`                                                                  |
+| `CLAUDE_CONFIG_DIR` または `--claude-config-dir` | 指定ディレクトリの `.credentials.json`（引数を環境変数より優先）                                           |
+
+- macOSでディレクトリを指定した場合、CLIはファイルに保存された認証情報だけに対応します。ディレクトリごとに分かれたKeychain項目は検索しません。CLIは別のアカウントの標準Keychainへ切り替えません。
+- CLIは `CLAUDE_SECURESTORAGE_CONFIG_DIR` の指定を受け付けません。設定されている場合はエラーで停止します。
+- CLIは `ANTHROPIC_API_KEY` や環境変数に書いたトークンを認証元として使用しません。
+- CLIはアクセストークンの期限切れ、または残り60秒以下を検出すると処理を停止します。利用者は同じ設定のClaude Codeで `claude auth login` を実行し、CLIを再実行します。保存データに期限がない場合、`doctor` は期限を不明として表示します。
+- 認証情報の保存先は [Claude Code公式認証ドキュメント](https://code.claude.com/docs/en/authentication#credential-management) に基づきます。CLIは認証情報をファイルへ複製せず、ログや診断結果へ出力しません。
+
 ## 認証確認・一覧・詳細
 
 ```bash
@@ -155,6 +172,7 @@ artifact history "$ARTIFACT_ID"
 
 - 上限に届いたときにまだ続きがあれば、`next_page_token` を返します。
 - 1ページの途中で上限に届いたときは、その続きをトークンで指定できないため、`truncated: true` を返します。
+- 1回の呼び出しで読むのは50ページまでです。絞り込みで除いた項目や不正な項目ばかりのページが続いて50ページに達したときは、それまでの結果と `truncated: true` を返します。このときの `next_page_token` を `--page-token` に渡すと続きを読めます。
 
 この一覧をアカウントが使えない場合（400・403・404）は、`--page-token` を指定していなければ、ページ送りのない一覧（`/api/frame/frames`）に切り替えます。このとき `source` は `frames` です。`frames` の一覧はピン留めの情報を含まないため、`--pinned` を指定していればエラーにします。
 
@@ -338,7 +356,7 @@ artifact file patch "$TARGET_ID" --base-version 'file listで確認したバー�
 
 - `--copy-from`: コピー元のArtifact（IDまたはURL）。`--copy SOURCE_PATH[=DEST_PATH]` を1つ以上と組み合わせます。`DEST_PATH` を省略すると、同じパスに入ります。
 - `--source-version`: コピー元の版。省略すると、計画した時点の現在の版を使います。どちらの場合も、版を固定して `copy.source_version` に表示します。
-- コピーできないもの：コピー元の `index.html`、型が管理するファイル、一覧に `sha256` かサイズがないファイル（コピーを照合できないため）、HTMLとXML（コピーした内容はローカルの検証を通らないため。読み取って `--put` で送ります）。コピー先が `index.html` や型が管理するパスの場合も拒否します。
+- コピーできないもの：コピー元の `index.html`、型が管理するファイル、一覧に `sha256` かサイズがないファイル（コピーを照合できないため）、HTMLとXML（コピーした内容はローカルの検証を通らないため。読み取って `--put` で送ります）。コピー先が `index.html` や型が管理するパスの場合も拒否します。コピーした内容は取得元の種類のまま入るため、コピー先の拡張子がHTMLやXMLを示す場合、取得元と別の種類を示す場合（`notes.txt=page.html` や `chart.png=chart.jpg` など）も拒否します。コピー先の拡張子がCLIの対応表にない場合は、取得元と同じ拡張子か、取得元の拡張子も対応表にないとき（`LICENSE` や `data.bin` など）だけコピーし、それ以外（`chart.png=chart.exe` など）は拒否します。
 - サービスの応答は、コピー元の一覧の `sha256`・サイズ・種類と照合し、一致しなければdeployしません。コピー元とコピー先の組織を比べることはせず、組織をまたぐことを許可する項目も送りません。サービスがどう答えるかは確認していません。
 - `--dry-run` はコピー元を読み取るだけで、何もコピーしません。結果の `route` は本文の経路です。コピーは `route` にかかわらずuploadを使うため、`copied_files` と `copy` で確認します。
 
@@ -394,7 +412,7 @@ CLIは `push` の送信直前に、その試行の記録を `attempts/<attempt_i
 - `pull` は型のファイルも取得し、その一覧を `.artifact-state.json` の `type_files` に記録します。結果JSONの `type_files` は件数です。過去バージョンの詳細情報には型の目印が付かない場合があるため、`pull --version` は現在の配信版で型が管理するパスのうち、取得したファイルに含まれるものも型のファイルとして記録します。
 - `push` は型のファイルを送信対象から外し、Artifact自身のファイルだけを送ります。送信は `replace` のままなので、ローカルから削除した自身のファイルは配信先からも外れ、型のファイルは残ります。結果JSONの `type_files_excluded` は除外した件数です。
 - 実際の `push` は更新直前に取得した詳細情報で型のファイルを判定します。`push --dry-run` は通信せず、`type_files` の記録で判定します。
-- CLIはローカルの型のファイルを、取得時の内容（`.artifact-state.json` のSHA-256。記録がなければ現在の配信版）と比較します。取得後に型のファイルを編集した場合、CLIは送信せずにエラーで停止します。型のリリースが取得後に更新されていても、編集していない型のファイルは送信対象から外すだけです。型のファイルは編集せず、取得した内容に戻します。
+- CLIはローカルの型のファイルを、取得時の内容（`.artifact-state.json` のSHA-256。記録がなければ現在の配信版）と比較します。取得後に型のファイルを編集した場合、CLIは送信せずにエラーで停止します。型のリリースが取得後に更新されていても、編集していない型のファイルは送信対象から外すだけです。型のファイルは編集せず、取得した内容に戻します。取得時の記録がなく、配信版にもSHA-256がない型のファイル（`init` と `--base-version` で始めた場合など）がローカルにあると、CLIは比較できないため送信せずにエラーで停止します。利用者は新しいディレクトリへ `pull` するか、そのローカルのコピーを削除します。
 - サービスはArtifact自身のファイルが1件もない送信を拒否します。CLIはその場合、通信前にエラーで停止します。
 
 CLIは `.artifact.toml` の入力パスと同期状態を対応付けています。入力を変更する場合、利用者は設定を変更し、古い `.artifact-state.json` を除いたうえで確認済みの `--base-version` を指定します。
@@ -547,7 +565,7 @@ artifact assets delete "$ARTIFACT_ID" "$ASSET_ID" --yes
   - 送れるのは、シンボリックリンクではない通常のファイルで、1バイト以上20 MiB以下です（SVGは2 MiB以下）。
   - 種類は拡張子から決めます。対応する拡張子は png・jpg・gif・webp・svg・mp4・webm・pdf・woff2・woff・ttf・otf・csv・md・json・txt・css・js です。それ以外は `--type` で指定します。
   - CLIは、送る前にすべてのファイルを確かめます。
-  - 保存された `sha256` は、送ったデータと照合します。ただしSVGはサービスが安全な形に書き換えるため、照合しません。その場合は `sanitized: true` を返します。
+  - 保存された `sha256` は、送ったデータと照合します。一致しなければ、データは保存されていますが中身を確かめられないため `outcome_unknown` を返します。ただしSVGはサービスが安全な形に書き換えるため、照合しません。その場合は `sanitized: true` を返します。
   - 途中で失敗した場合は、`ok: false` と、それまでに追加したもの（`uploaded`）を返します。終了コードはそのエラーの終了コードです（結果が不明なら5）。
 - `get`：データを `--output` の新しいファイルに保存します。
   - 既存のファイルやシンボリックリンクには書き込みません。

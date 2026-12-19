@@ -101,6 +101,20 @@ async fn a_new_artifact_cannot_be_resent_and_nothing_is_sent() {
 }
 
 #[tokio::test]
+async fn an_update_without_a_base_version_is_refused_before_sending() {
+    let server = MockServer::start().await;
+    let payload = json!({"slug":ID,"title":"Example","manifest":{}});
+    for attempt in [Attempt::new(), Attempt::for_files()] {
+        let error = ApiClient::mock(&server.uri())
+            .deploy(&payload, &attempt)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, Error::Validation(_)), "{error:?}");
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn unparseable_response_is_an_unknown_outcome_with_the_attempt() {
     let server =
         respond(ResponseTemplate::new(200).set_body_string("unexpected; dummy-credential")).await;

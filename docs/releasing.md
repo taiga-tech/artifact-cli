@@ -64,8 +64,13 @@ Windowsでは `Get-FileHash -Algorithm SHA256 .\artifact-cli-x86_64-pc-windows-m
 公開リポジトリでは、各ターゲットのアーカイブと対応する `.sha256` を `actions/attest` でattestします。非公開リポジトリでは既定でスキップします。対応するGitHub Enterprise Cloud契約がある場合は、従来どおりRepository Variableの `ENABLE_PRIVATE_ATTESTATIONS` を `true` に設定できます。
 
 ```bash
-gh attestation verify artifact-cli-x86_64-apple-darwin.tar.gz --repo taiga-tech/artifact-cli
+gh attestation verify artifact-cli-x86_64-apple-darwin.tar.gz \
+  --repo taiga-tech/artifact-cli \
+  --signer-workflow taiga-tech/artifact-cli/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.1.0
 ```
+
+`--repo` だけでは、リポジトリ内のどのworkflowやrefで作られたattestationも受け入れます。`--signer-workflow` と `--source-ref` で、検証するタグの `release.yml` が作ったものに限定します。
 
 ## 公開後の検証
 
@@ -83,7 +88,7 @@ gh workflow run verify-release.yml -f tag=v0.1.0
 | `macos-15-intel`   | `x86_64-apple-darwin`        | シェルのインストーラ     |
 | `windows-2025`     | `x86_64-pc-windows-msvc`     | PowerShellのインストーラ |
 
-各ジョブは、アーカイブのSHA-256と `gh attestation verify` を確認し、インストーラで一時ディレクトリに導入します。導入した `artifact --version` がタグのバージョンと一致することを確認します。ワークフローはリポジトリのコードを取得せず、外部のActionも使いません。workflowの手動起動はデフォルトブランチにあるファイルだけが対象なので、このファイルを `main` にマージした後に使えます。
+各ジョブは、アーカイブのSHA-256と、`release.yml` がタグから作ったattestationを `gh attestation verify` で確認し、インストーラで一時ディレクトリに導入します。インストーラはアーカイブを別に取得するため、導入した実行ファイルが検証済みのアーカイブ内のものと同じSHA-256であることを確認します。導入した `artifact --version` がタグのバージョンと一致することも確認します。ワークフローはリポジトリのコードを取得せず、外部のActionも使いません。workflowの手動起動はデフォルトブランチにあるファイルだけが対象なので、このファイルを `main` にマージした後に使えます。
 
 ## miseから取得する
 

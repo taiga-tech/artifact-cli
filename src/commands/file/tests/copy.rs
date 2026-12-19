@@ -44,6 +44,7 @@ async fn mount_source(server: &MockServer) {
                 {"path":"index.html","contentType":"text/html","size":2,"sha256":CHART},
                 {"path":"page.html","contentType":"text/html","size":2,"sha256":CHART},
                 {"path":"unchecked.png","contentType":"image/png"},
+                {"path":"lib/app.js","contentType":"text/javascript","size":2,"sha256":CHART},
                 {"path":"typed.js","contentType":"text/javascript","size":2,"sha256":CHART,"src":{"slug":"t","ver":"t1"}}
             ]
         })))
@@ -143,6 +144,21 @@ async fn files_that_must_not_be_copied_are_refused_before_anything_is_sent() {
             "page destination",
             "cannot be a copy destination",
         ),
+        (
+            "data/chart.png=img/chart.html",
+            "html destination",
+            "pages and XML",
+        ),
+        (
+            "data/chart.png=img/chart.exe",
+            "unsupported destination",
+            "not a supported file type",
+        ),
+        (
+            "data/chart.png=img/chart.jpg",
+            "other type",
+            "different file type",
+        ),
     ] {
         let error = file::run(
             &context(&server),
@@ -187,7 +203,8 @@ async fn a_copy_dry_run_reads_the_source_and_sends_nothing() {
         action(
             vec![],
             Some(SRC),
-            &["data/chart.png=img/chart.png"],
+            // The service may name a type differently from the extension table.
+            &["data/chart.png=img/chart.png", "lib/app.js=js/app.mjs"],
             false,
             true,
         ),
@@ -196,7 +213,42 @@ async fn a_copy_dry_run_reads_the_source_and_sends_nothing() {
     .unwrap();
     assert_eq!(result["copy"]["source_version"], "s9");
     assert_eq!(result["copy"]["files"][0]["to"], "img/chart.png");
+    assert_eq!(result["copy"]["files"][1]["to"], "js/app.mjs");
     assert_eq!(result["remote_written"], false);
+    assert!(all_posts(&server).await.is_empty());
+}
+
+/// Files whose extension the CLI does not know (a type or another client can
+/// create them) still copy when the destination keeps a compatible name.
+#[tokio::test]
+async fn files_without_a_known_extension_copy_when_the_type_cannot_change() {
+    let server = serve("v1").await;
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/{SRC}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "ver":"s9","live":"s9","title":"Source","favicon":"*","assetToken":"asset-token",
+            "files":[
+                {"path":"index.html","contentType":"text/html","size":2,"sha256":CHART},
+                {"path":"LICENSE","contentType":"text/plain","size":2,"sha256":CHART},
+                {"path":"data.bin","contentType":"application/octet-stream","size":2,"sha256":CHART}
+            ]
+        })))
+        .mount(&server)
+        .await;
+    let result = file::run(
+        &context(&server),
+        action(
+            vec![],
+            Some(SRC),
+            &["LICENSE", "data.bin=blob/x.bin"],
+            false,
+            true,
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(result["copy"]["files"][0]["to"], "LICENSE");
+    assert_eq!(result["copy"]["files"][1]["to"], "blob/x.bin");
     assert!(all_posts(&server).await.is_empty());
 }
 

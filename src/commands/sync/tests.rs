@@ -1,4 +1,5 @@
 pub(super) mod declare;
+pub(super) mod diff;
 pub(super) mod fixtures;
 pub(super) mod remote;
 pub(super) mod remote_failure;

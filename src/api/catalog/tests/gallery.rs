@@ -1,8 +1,9 @@
 use crate::api::*;
 use serde_json::json;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use wiremock::{
     matchers::{body_json, method, path, query_param},
-    Mock, MockServer, ResponseTemplate,
+    Mock, MockServer, Request, Respond, ResponseTemplate,
 };
 
 const ID: &str = "11111111-1111-4111-8111-111111111111";
@@ -100,6 +101,37 @@ async fn a_repeated_page_token_stops_the_listing() {
         .await
         .unwrap_err();
     assert!(matches!(error, Error::Protocol(_)));
+}
+
+/// Pages whose rows are all filtered out, each with a fresh token.
+struct EndlessFiltered(AtomicUsize);
+
+impl Respond for EndlessFiltered {
+    fn respond(&self, _: &Request) -> ResponseTemplate {
+        let n = self.0.fetch_add(1, Ordering::SeqCst) + 1;
+        let next = (n < 200).then(|| format!("p{n}"));
+        ResponseTemplate::new(200).set_body_json(json!({
+            "artifacts":[{"kind":"folder","id":ID}],"next_page_token":next
+        }))
+    }
+}
+
+#[tokio::test]
+async fn a_listing_of_filtered_pages_stops_at_the_page_cap() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/frame/artifacts"))
+        .respond_with(EndlessFiltered(AtomicUsize::new(0)))
+        .mount(&server)
+        .await;
+    let list = ApiClient::mock(&server.uri())
+        .list_artifacts(&options(10, Scope::Mine, false))
+        .await
+        .unwrap();
+    assert_eq!(server.received_requests().await.unwrap().len(), 50);
+    assert_eq!(list["artifacts"], json!([]));
+    assert_eq!(list["truncated"], true);
+    assert_eq!(list["next_page_token"], "p50");
 }
 
 #[tokio::test]
