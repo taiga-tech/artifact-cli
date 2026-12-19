@@ -105,7 +105,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\artifact-cli-installer.ps1
 
 ```console
 $ artifact --version
-artifact 0.1.0
+artifact 0.1.1
 ```
 
 npmパッケージにはNode.js 14.18以降が必要です。手動でインストールするためのアーカイブは [GitHub Releases](https://github.com/taiga-tech/artifact-cli/releases) にあります。
