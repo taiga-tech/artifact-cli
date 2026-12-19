@@ -105,3 +105,14 @@ run = "cargo build --release --locked"
 [tasks.install]
 description = "Install artifact into the active Cargo bin directory"
 run = "cargo install --path . --locked"
+
+# Documentation
+
+[tasks."docs:images"]
+description = "Regenerate the README diagram and the example screenshot"
+tools = { python = "3.14", node = "24", pnpm = "12.29.0" }
+run = [
+  "python3 docs/images/src/architecture.py",
+  "pnpm dlx playwright@1.66.0 install chromium",
+  "pnpm dlx playwright@1.66.0 screenshot --viewport-size=1200,520 \"file://$PWD/examples/hello/index.html\" docs/images/example-hello.png",
+]

@@ -26,11 +26,14 @@ pub(in crate::commands) struct Change {
 }
 
 impl Change {
-    pub fn route(&self) -> &'static str {
+    /// Add the route and, when content is staged, its counts to a result.
+    pub fn describe(&self, result: &mut Value) {
         if self.staged.is_empty() {
-            "direct"
+            result["route"] = json!("direct");
         } else {
-            "staged"
+            result["route"] = json!("staged");
+            result["staged_files"] = json!(self.staged.len());
+            result["staged_bytes"] = json!(self.staged.iter().map(|f| f.size).sum::<u64>());
         }
     }
 }

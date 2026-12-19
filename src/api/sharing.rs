@@ -68,13 +68,11 @@ impl ApiClient {
         )
         .await
         .map_err(uncertain_write)?;
-        let updated = self
-            .request(Method::GET, &path, None, HeaderMap::new())
-            .await?;
-        let after = public_sharing(&id, &updated)?;
-        if after["share_mode"].as_str() != Some(mode)
-            || (mode == "owner" && !read_users(&updated)?.is_empty())
-        {
+        // The change may have applied, so a failed check is an unknown outcome.
+        let updated = self.verify(&path).await?;
+        let after = public_sharing(&id, &updated).map_err(uncertain_write)?;
+        let users = read_users(&updated).map_err(uncertain_write)?;
+        if after["share_mode"].as_str() != Some(mode) || (mode == "owner" && !users.is_empty()) {
             return Err(Error::Protocol("Requested sharing could not be confirmed; check the artifact Share menu before retrying".into()));
         }
         Ok(after)
@@ -103,15 +101,24 @@ impl ApiClient {
         self.request(Method::PATCH, &path, Some(&body), headers)
             .await
             .map_err(uncertain_write)?;
-        let updated = self
-            .request(Method::GET, &path, None, HeaderMap::new())
-            .await?;
-        if !applied(&updated, change)? {
+        let updated = self.verify(&path).await?;
+        let mut after = public_sharing(&id, &updated).map_err(uncertain_write)?;
+        if !applied(&updated, change).map_err(uncertain_write)? {
             return Err(Error::Protocol("The sharing change could not be confirmed; check the artifact Share menu before retrying".into()));
         }
-        let mut after = public_sharing(&id, &updated)?;
         after["changed"] = json!(true);
         Ok(after)
+    }
+
+    /// Read the settings back after a PATCH was sent. The change may already be
+    /// applied, so any failure here leaves the outcome unknown.
+    async fn verify(&self, path: &str) -> Result<Value> {
+        self.request(Method::GET, path, None, HeaderMap::new())
+            .await
+            .map_err(|_| Error::OutcomeUnknown {
+                attempt_id: None,
+                retry: crate::error::Retry::None,
+            })
     }
 
     pub async fn ensure_private(&self, id: &str) -> Result<()> {

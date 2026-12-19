@@ -8,7 +8,7 @@ mod snapshot;
 
 pub use collect::collect;
 pub use local::{read_local_file, read_regular_file};
-pub use paths::{validate_path, validate_set};
+pub use paths::{skipped_by_collect, validate_path, validate_set};
 pub use snapshot::{write_snapshot, write_snapshot_with};
 
 use crate::error::{Error, Result};
@@ -51,6 +51,12 @@ pub struct FileBytes {
     pub bytes: Vec<u8>,
 }
 
+/// The content type a remote path's extension gives, or an error for an
+/// unsupported extension.
+pub fn content_type_for(path: &str) -> Result<&'static str> {
+    mime::for_path(path)
+}
+
 /// Original byte length of an encoded upload entry.
 pub fn decoded_len(file: &UploadFile) -> usize {
     if mime::is_text(&file.content_type).unwrap_or(true) {
@@ -64,6 +70,20 @@ pub fn decoded_len(file: &UploadFile) -> usize {
             .count();
         file.content.len() / 4 * 3 - padding
     }
+}
+
+/// The sha256 of each file's original bytes, by path. Unlike an encoded
+/// bundle it accepts any bytes, as pulled remote files may be.
+pub fn hashes(files: &[FileBytes]) -> BTreeMap<String, String> {
+    files
+        .iter()
+        .map(|file| {
+            (
+                file.path.clone(),
+                format!("{:x}", Sha256::digest(&file.bytes)),
+            )
+        })
+        .collect()
 }
 
 /// Validate and encode original bytes using the Frame manifest format.

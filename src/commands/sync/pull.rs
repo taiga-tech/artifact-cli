@@ -1,10 +1,9 @@
 use crate::commands::Context;
 use crate::config::{Config, Project, State};
 use crate::error::{Error, Result};
-use crate::files::write_snapshot_with;
+use crate::files::{hashes, write_snapshot_with};
 use crate::id::artifact_id;
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 use std::path::Path;
 
 pub(in crate::commands) async fn pull(
@@ -40,16 +39,7 @@ pub(in crate::commands) async fn pull(
                 .filter(|path| pulled.contains(path.as_str())),
         );
     }
-    let hashes = snapshot
-        .assets
-        .iter()
-        .map(|asset| {
-            (
-                asset.path.clone(),
-                format!("{:x}", Sha256::digest(&asset.bytes)),
-            )
-        })
-        .collect();
+    let hashes = hashes(&snapshot.assets);
     let config = Config {
         schema_version: 1,
         artifact: id.clone(),

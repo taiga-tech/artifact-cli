@@ -39,6 +39,8 @@ fn traversal_hidden_url_and_platform_ambiguous_paths_are_rejected() {
         "con.txt",
         "AUX.png",
         "com1.js",
+        "COM0.txt",
+        "lpt0",
         "LPT¹.css",
         "dir/name.",
         "dir/name ",
@@ -62,4 +64,20 @@ fn complete_sets_require_index_and_reject_duplicates_or_prefix_collisions() {
     assert!(validate_set(["index.html", "Assets", "assets/main.js"]).is_err());
     assert!(validate_set(["index.html", "Assets/a.js", "assets/b.js"]).is_err());
     assert!(validate_set(["index.html", "assets/main.js", "assets/style.css"]).is_ok());
+}
+
+#[test]
+fn sets_reject_names_that_differ_only_in_unicode_normalization() {
+    // NFC "é" and NFD "e" + combining acute name one file on macOS.
+    let (composed, decomposed) = ("caf\u{e9}", "cafe\u{301}");
+    for set in [
+        [format!("{composed}.txt"), format!("{decomposed}.txt")],
+        [format!("{composed}/a.js"), format!("{decomposed}/b.js")],
+        [composed.to_owned(), format!("{decomposed}/a.js")],
+        [format!("{composed}.TXT"), format!("{decomposed}.txt")],
+    ] {
+        let paths = ["index.html", set[0].as_str(), set[1].as_str()];
+        assert!(validate_set(paths).is_err(), "{set:?}");
+    }
+    assert!(validate_set(["index.html", "caf\u{e9}.txt", "cafe.txt"]).is_ok());
 }

@@ -2,6 +2,7 @@ use crate::error::{Error, Result};
 use reqwest::Response;
 use serde_json::Value;
 use std::io::{self, Write};
+use std::time::Duration;
 
 use super::MAX_BYTES;
 
@@ -37,7 +38,12 @@ impl Write for LimitedBuffer {
     }
 }
 
-pub(super) async fn read_limited(mut response: Response, limit: usize) -> Result<Vec<u8>> {
+/// Read a body of at most `limit` bytes; `idle` bounds the wait for each chunk.
+pub(super) async fn read_limited(
+    mut response: Response,
+    limit: usize,
+    idle: Duration,
+) -> Result<Vec<u8>> {
     if response
         .content_length()
         .is_some_and(|size| size > limit as u64)
@@ -47,7 +53,11 @@ pub(super) async fn read_limited(mut response: Response, limit: usize) -> Result
         ));
     }
     let mut bytes = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| Error::Network)? {
+    while let Some(chunk) = tokio::time::timeout(idle, response.chunk())
+        .await
+        .map_err(|_| Error::Network)?
+        .map_err(|_| Error::Network)?
+    {
         if chunk.len() > limit.saturating_sub(bytes.len()) {
             return Err(Error::Protocol(
                 "Response exceeds the permitted size".into(),

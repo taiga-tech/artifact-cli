@@ -5,23 +5,32 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Split off files owned by the artifact's type. The service refuses writes to
 /// them, and a replace upload keeps them, so only the artifact's own files are
-/// sent. A local copy that differs from the type's file is an error rather than
-/// a silent drop of the user's edit.
+/// sent. A local copy that differs from the type's file, or whose expected hash
+/// is unknown, is an error rather than a silent drop of the user's edit.
 pub(in crate::commands) fn exclude_type_files(
     bundle: &Bundle,
     type_files: &BTreeMap<String, Option<String>>,
 ) -> Result<(Bundle, usize)> {
-    let changed: Vec<_> = type_files
-        .iter()
-        .filter(|(path, expected)| {
-            matches!((bundle.sha256.get(*path), expected), (Some(local), Some(expected)) if !local.eq_ignore_ascii_case(expected))
-        })
-        .map(|(path, _)| path.as_str())
-        .collect();
+    let (mut changed, mut unverified) = (Vec::new(), Vec::new());
+    for (path, expected) in type_files {
+        match (bundle.sha256.get(path), expected) {
+            (Some(local), Some(expected)) if !local.eq_ignore_ascii_case(expected) => {
+                changed.push(path.as_str())
+            }
+            (Some(_), None) => unverified.push(path.as_str()),
+            _ => {}
+        }
+    }
     if !changed.is_empty() {
         return Err(Error::Validation(format!(
             "These files belong to the artifact's type and cannot be changed: {}. Restore them from a fresh pull and edit only the artifact's own files.",
             changed.join(", ")
+        )));
+    }
+    if !unverified.is_empty() {
+        return Err(Error::Validation(format!(
+            "These files belong to the artifact's type and cannot be verified against it: {}. Pull the artifact into a new directory, or remove the local copies.",
+            unverified.join(", ")
         )));
     }
     let excluded: BTreeSet<_> = bundle

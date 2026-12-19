@@ -8,6 +8,8 @@ use crate::api::{uncertain_write, ApiClient};
 use crate::id::{artifact_id, artifact_url, validate_version};
 
 const PAGE_SIZE: u32 = 200;
+/// Filtered or malformed rows can fill page after page; stop and hand back the token.
+const MAX_PAGES: usize = 50;
 
 /// Which artifacts a listing covers, by relation to the account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,6 +118,10 @@ impl ApiClient {
             }
             if !seen.insert(next.clone()) {
                 return Err(Error::Protocol("The listing repeated a page token".into()));
+            }
+            if seen.len() == MAX_PAGES {
+                truncated = true;
+                break;
             }
         }
         Ok(json!({

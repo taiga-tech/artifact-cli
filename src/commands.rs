@@ -131,7 +131,8 @@ async fn dispatch(cli: Cli) -> Result<Value> {
         Command::Status => local::status(),
         Command::Diff { remote } => sync::diff(&context, remote).await,
         Command::History { target: input } => {
-            context.client()?.versions(&target(input.as_deref())?).await
+            let id = target(input.as_deref())?;
+            context.client()?.versions(&id).await
         }
         Command::Share {
             target: input,
