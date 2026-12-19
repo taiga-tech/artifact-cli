@@ -16,7 +16,17 @@ Actionsの固定漏れは `mise run actions:check` で検出します。miseで�
 
 ## リリース前の確認
 
-miseと `dist-workspace.toml` の両方でcargo-dist 0.34.0を固定しています。Rustは `mise.toml` と同じ1.100.1をリリースでも使います。タグ作成前に、`Cargo.toml` のバージョンに対応するタグ名を `dist plan` に渡して確認できます。
+cargo-distとRustのバージョンは `mise.toml` が基準です。`dist-workspace.toml`（`cargo-dist-version`、`rust-toolchain-version`）と各workflowのRustのバージョンは、`mise run versions:check` が `mise.toml` との一致を確認します。この検査は `mise run check` とCIでも実行されます。バージョンを上げるときは、`mise.toml` と一緒にこれらも更新します。
+
+`mise.toml` の `lockfile = true` により、miseのツールの取得元URLとSHA-256を、プラットフォームごとに `mise.lock` に記録します。ツールやそのバージョンを変えたら、次のコマンドで `mise.lock` を更新して一緒にコミットします。対象のプラットフォームは、CIとリリースの実行環境です。
+
+```bash
+mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64,windows-x64
+```
+
+Rust（rustupで導入）と `cargo:` のツール（crates.ioからビルド）は、`mise.lock` にチェックサムを持ちません。Rustはバージョンだけを固定し、`cargo:` のツールはCargoがcrates.ioのチェックサムで照合します。workflowで使うmise本体のバージョン（`jdx/mise-action` の `version`）は、`mise.lock` を作ったmiseと同じかそれ以降にします。
+
+リリースのworkflowは、dist生成の `curl | sh` ではなく、`jdx/mise-action` で `mise.toml` のcargo-distを導入します。miseは、ダウンロードしたファイルを `mise.lock` に記録したSHA-256と照合し、一致しなければ導入を止めます。このため、ロックを作った後にリリースのアセットが差し替えられた場合も検出できます。この導入は `release.yml` の手編集です。タグ作成前に、`Cargo.toml` のバージョンに対応するタグ名を `dist plan` に渡して確認できます。
 
 ```bash
 mise install
@@ -72,12 +82,36 @@ gh attestation verify artifact-cli-x86_64-apple-darwin.tar.gz \
 
 `--repo` だけでは、リポジトリ内のどのworkflowやrefで作られたattestationも受け入れます。`--signer-workflow` と `--source-ref` で、検証するタグの `release.yml` が作ったものに限定します。
 
+### 更新用の実行ファイル
+
+`dist-workspace.toml` の `install-updater = true` により、Releaseには各ターゲットの更新用の実行ファイル `artifact-cli-<target>-update` が添付されます。シェルとPowerShellのインストーラは、これを `artifact-cli-update` として `artifact` と同じディレクトリに導入します。`artifact update` は、このファイルを実行します。Homebrew、npm、mise、cargoで導入した場合、更新用の実行ファイルは入りません。
+
+更新用の実行ファイルは、distがaxodotdevの [axoupdater](https://github.com/axodotdev/axoupdater) の既製のバイナリを使って作ります。distはこれにチェックサムを付けないため、`release.yml` を手編集して、attestationの対象に加えています。
+
+```bash
+gh attestation verify artifact-cli-x86_64-apple-darwin-update \
+  --repo taiga-tech/artifact-cli \
+  --signer-workflow taiga-tech/artifact-cli/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.1.1
+```
+
+更新の経路で検証される範囲は次のとおりです。
+
+| 段階                                                 | 検証されること                                                  | 検証されないこと                                        |
+| ---------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------- |
+| インストーラが更新用の実行ファイルを導入する         | なし。チェックサムがないため照合されません                      | 取得したファイルが `release.yml` の作ったものであること |
+| 利用者が `gh attestation verify` を実行する          | タグの `release.yml` が作ったファイルであること                 | distがビルド時に取得したaxoupdaterが本物であること      |
+| `artifact update`（`artifact-cli-update`）が更新する | なし。最新のインストーラをGitHubのReleaseから取得して実行します | 取得したインストーラとアーカイブのattestation           |
+
+このため、更新の安全性は、GitHubのReleaseのアセットが差し替えられていないことを前提にします。シェルとPowerShellのインストーラによる新規の導入と同じ前提です。
+
 ## 公開後の検証
 
 `.github/workflows/verify-release.yml` は、公開済みのReleaseを利用者と同じ方法で導入して確認します。手動で起動し、検証するタグを指定します。
 
 ```bash
 gh workflow run verify-release.yml -f tag=v0.1.0
+gh workflow run verify-release.yml -f tag=v0.1.1-rc.1 -f update_to=v0.1.0
 ```
 
 | 実行環境           | ターゲット                   | 導入方法                 |
@@ -88,7 +122,15 @@ gh workflow run verify-release.yml -f tag=v0.1.0
 | `macos-15-intel`   | `x86_64-apple-darwin`        | シェルのインストーラ     |
 | `windows-2025`     | `x86_64-pc-windows-msvc`     | PowerShellのインストーラ |
 
-各ジョブは、アーカイブのSHA-256と、`release.yml` がタグから作ったattestationを `gh attestation verify` で確認し、インストーラで一時ディレクトリに導入します。インストーラはアーカイブを別に取得するため、導入した実行ファイルが検証済みのアーカイブ内のものと同じSHA-256であることを確認します。導入した `artifact --version` がタグのバージョンと一致することも確認します。ワークフローはリポジトリのコードを取得せず、外部のActionも使いません。workflowの手動起動はデフォルトブランチにあるファイルだけが対象なので、このファイルを `main` にマージした後に使えます。
+各ジョブは、アーカイブのSHA-256と、`release.yml` がタグから作ったattestationを `gh attestation verify` で確認し、インストーラで一時ディレクトリに導入します。インストーラはアーカイブを別に取得するため、導入した実行ファイルが検証済みのアーカイブ内のものと同じSHA-256であることを確認します。導入した `artifact --version` がタグのバージョンと一致することも確認します。
+
+Releaseに更新用の実行ファイル（`artifact-cli-<target>-update`）がある場合は、続けて次を確認します。v0.1.0のように更新用の実行ファイルがないReleaseでは、この確認を省きます。
+
+- 更新用の実行ファイルのattestationを、アーカイブと同じ条件で確認します。
+- インストーラが `artifact-cli-update` を導入し、その中身がattestationを確認したファイルと同じSHA-256であることを確認します。
+- `artifact update --tag <update_to>` で、導入を `update_to`（既定は `v0.1.0`）のリリースに入れ替え、`artifact --version` がそのバージョンになることを確認します。古いリリースを指定できるので、プレリリースが1つだけでも入れ替えを確かめられます。Windowsでは `artifact` が先に終了するため、最大2分待ちます。
+
+ワークフローはリポジトリのコードを取得せず、外部のActionも使いません。workflowの手動起動には、このファイルがデフォルトブランチにある必要があります。`--ref` にブランチを指定すると、そのブランチにあるファイルの内容で実行されます。
 
 ## miseから取得する
 

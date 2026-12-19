@@ -1,3 +1,7 @@
+[settings]
+# mise.lock pins each tool's download URL and checksum per platform.
+lockfile = true
+
 [tools]
 rust = "1.100.1"
 "github:axodotdev/cargo-dist" = "0.34.0"
@@ -21,17 +25,21 @@ run = "cargo clippy --locked --all-targets -- -D warnings"
 
 [tasks.format]
 description = "Format Markdown and Rust files"
-depends = ["format:md", "format:rust"]
+depends = ["format:md", "format:rust", "format:mise"]
 
-[tasks."format:md"]
+[tasks.'format:mise']
+description = "Format mise configuration files"
+run = "mise fmt"
+
+[tasks.'format:md']
 description = "Format Markdown files"
 tools = { "aqua:oxc-project/oxc/oxfmt" = "0.80.0" }
-run = "oxfmt '**/*.{md,markdown}'"
+run = 'oxfmt "**/*.{md,markdown}"'
 
-[tasks."format:md:check"]
+[tasks.'format:md:check']
 description = "Check Markdown formatting"
 tools = { "aqua:oxc-project/oxc/oxfmt" = "0.80.0" }
-run = "oxfmt --check '**/*.{md,markdown}'"
+run = 'oxfmt --check "**/*.{md,markdown}"'
 
 [tasks."format:rust"]
 description = "Format Rust files"
@@ -44,12 +52,39 @@ run = "cargo fmt --all -- --check"
 # Checks
 
 [tasks.check]
-description = "Check formatting, lints, tests and action pins without rewriting files"
-depends = ["format:md:check", "format:rust:check", "lint", "test", "actions:check"]
+description = "Check formatting, lints, tests, action pins and tool versions without rewriting files"
+depends = [
+  "format:md:check",
+  "format:rust:check",
+  "lint",
+  "test",
+  "actions:check",
+  "versions:check",
+]
 
 [tasks."actions:check"]
 description = "Check GitHub Actions are pinned to full commit SHAs"
 run = "pinact run --fix=false --no-api"
+
+[tasks."versions:check"]
+description = "Check that the Rust and cargo-dist versions in CI and dist agree with mise.toml"
+run = """
+set -eu
+rust="$(sed -n 's/^rust = "\\(.*\\)"$/\\1/p' mise.toml)"
+dist="$(sed -n 's/^"github:axodotdev\\/cargo-dist" = "\\(.*\\)"$/\\1/p' mise.toml)"
+test -n "$rust" && test -n "$dist"
+found="$(grep -hoE 'RUST_VERSION: "[0-9.]+"|rustup (update|toolchain install) "?[0-9.]+|rustup default "[0-9.]+"|cargo \\+[0-9.]+|rust-toolchain-version = "[0-9.]+"' .github/workflows/*.yml dist-workspace.toml | grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+')"
+test -n "$found"
+if printf '%s\\n' "$found" | grep -vxF "$rust"; then
+  echo "Rust versions above differ from mise.toml ($rust)."
+  exit 1
+fi
+if ! grep -qxF "cargo-dist-version = \\"$dist\\"" dist-workspace.toml; then
+  echo "cargo-dist-version in dist-workspace.toml differs from mise.toml ($dist)."
+  exit 1
+fi
+echo "Rust $rust ($(printf '%s\\n' "$found" | wc -l | tr -d ' ') places) and cargo-dist $dist agree with mise.toml."
+"""
 
 [tasks.audit]
 description = "Check Cargo.lock against the RustSec advisory database"
@@ -67,6 +102,7 @@ tools = { "cargo:cargo-about" = { version = "0.9.3", features = "cli" } }
 run = "cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.md"
 
 [tasks."licenses:check"]
+shell = "bash -c"
 description = "Check that THIRD-PARTY-LICENSES.md is up to date"
 tools = { "cargo:cargo-about" = { version = "0.9.3", features = "cli" } }
 run = """

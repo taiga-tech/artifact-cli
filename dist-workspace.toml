@@ -19,7 +19,7 @@ npm-scope = "@taiga-tech"
 publish-jobs = ["homebrew", "npm", "./publish-crates"]
 publish-prereleases = false
 github-custom-job-permissions = { publish-crates = { contents = "read", id-token = "write" } }
-install-updater = false
+install-updater = true
 checksum = "sha256"
 github-attestations = true
 auto-includes = false
