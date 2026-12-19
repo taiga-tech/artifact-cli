@@ -49,7 +49,11 @@ pub(in crate::commands) async fn rollback(
         .await?
         .into_keys()
         .chain(snapshot.metadata.type_files().into_keys())
-        .map(|path| (path, None))
+        // The restored copy is the type's own file, so it is its own expected hash.
+        .map(|path| {
+            let restored_hash = restored.sha256.get(&path).cloned();
+            (path, restored_hash)
+        })
         .collect();
     let (bundle, excluded) = typed::exclude_type_files(&restored, &type_files)?;
     let plan = payload::plan(
