@@ -32,7 +32,7 @@ use crate::error::{Error, Result};
 use limits::{encode_request, read_limited};
 use reqwest::{
     header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE},
-    Client, Method, Response,
+    Client, Method, RequestBuilder, Response,
 };
 use serde_json::Value;
 use std::time::{Duration, Instant};
@@ -40,16 +40,42 @@ use url::Url;
 
 pub const MAX_BYTES: usize = 16 * 1024 * 1024;
 
-fn record_http(method: &str, path: &str, response: &reqwest::Result<Response>, started: Instant) {
-    let status = response.as_ref().ok().map(|r| r.status().as_u16());
+/// Silence allowed while waiting for an answer and between its body chunks.
+const IDLE: Duration = Duration::from_secs(60);
+/// The slowest upload a request body is given time for before its answer.
+const MIN_UPLOAD_BYTES_PER_SEC: u64 = 32 * 1024;
+/// The cap for one request, its body and its answer together.
+const TOTAL: Duration = Duration::from_secs(15 * 60);
+
+/// How long to wait for the answer's headers: the body has to be sent first.
+fn answer_wait(idle: Duration, body_bytes: usize) -> Duration {
+    idle + Duration::from_secs(body_bytes as u64 / MIN_UPLOAD_BYTES_PER_SEC)
+}
+
+/// Send `request` and wait at most `wait` for the answer's headers.
+async fn exchange(
+    request: RequestBuilder,
+    wait: Duration,
+    method: &str,
+    path: &str,
+) -> Result<Response> {
+    let started = Instant::now();
+    // Transport errors and timeouts carry URLs; only their kind is kept.
+    let response = tokio::time::timeout(wait, request.send())
+        .await
+        .ok()
+        .and_then(|sent| sent.ok());
+    let status = response.as_ref().map(|r| r.status().as_u16());
     let ms = started.elapsed().as_millis() as u64;
     tracing::debug!(method, path, status, ms, "http");
+    response.ok_or(Error::Network)
 }
 
 pub struct ApiClient {
     control: Client,
     assets: Client,
     base: Url,
+    idle: Duration,
     #[cfg(test)]
     asset_base: Option<Url>,
 }
@@ -74,8 +100,10 @@ impl ApiClient {
         let builder = || {
             let builder = Client::builder()
                 .redirect(reqwest::redirect::Policy::none())
-                .timeout(Duration::from_secs(60))
+                // `exchange` and `read_limited` bound silence; reqwest's own
+                // read timeout would also cut a slow upload before its answer.
                 .connect_timeout(Duration::from_secs(15))
+                .timeout(TOTAL)
                 .https_only(https_only)
                 .user_agent(concat!("artifact-cli/", env!("CARGO_PKG_VERSION")));
             // Only the loopback test client (https_only is false) skips system
@@ -95,6 +123,7 @@ impl ApiClient {
             control,
             assets,
             base,
+            idle: IDLE,
             #[cfg(test)]
             asset_base: None,
         })
@@ -137,18 +166,16 @@ impl ApiClient {
             .map_err(|_| Error::Protocol("Invalid API path".into()))?;
         // The path only: a query can carry tokens.
         let (verb, route) = (method.to_string(), url.path().to_owned());
+        let wait = answer_wait(self.idle, body.as_ref().map_or(0, Vec::len));
         let mut request = self.control.request(method, url).headers(extra);
         if let Some(body) = body {
             request = request.body(body);
         }
-        let started = Instant::now();
-        let response = request.send().await;
-        record_http(&verb, &route, &response, started);
-        let response = response.map_err(|_| Error::Network)?;
+        let response = exchange(request, wait, &verb, &route).await?;
         if !response.status().is_success() {
-            return Err(response::error_for(response).await);
+            return Err(response::error_for(response, self.idle).await);
         }
-        read_limited(response, MAX_BYTES).await
+        read_limited(response, MAX_BYTES, self.idle).await
     }
 
     /// A GET whose answer is text (a guide or TypeScript definitions). A JSON
@@ -206,12 +233,9 @@ impl ApiClient {
         token: &str,
     ) -> Result<Response> {
         let url = self.asset_url(id, version, path, token)?;
-        // This client has no OAuth header. Do not expose URL-bearing transport errors.
-        let started = Instant::now();
-        let response = self.assets.get(url).send().await;
-        // The URL holds a signed token, so only the kind of request is logged.
-        record_http("GET", "(asset)", &response, started);
-        response.map_err(|_| Error::Network)
+        // This client has no OAuth header. The URL holds a signed token, so
+        // only the kind of request is logged.
+        exchange(self.assets.get(url), self.idle, "GET", "(asset)").await
     }
 
     #[cfg(test)]

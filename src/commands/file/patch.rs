@@ -94,12 +94,8 @@ pub(in crate::commands) async fn patch(
     let mut result = json!({
         "artifact_id": id, "base_version": base_version, "put": files.len(),
         "deleted": delete.len(), "parts": groups.len(), "paths": paths,
-        "route": change.route(),
     });
-    if !change.staged.is_empty() {
-        result["staged_files"] = json!(change.staged.len());
-        result["staged_bytes"] = json!(change.staged.iter().map(|f| f.size).sum::<u64>());
-    }
+    change.describe(&mut result);
     if let Some(plan) = &copy_plan {
         result["copy"] = plan.describe();
         result["copied_files"] = json!(plan.items().len());

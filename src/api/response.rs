@@ -5,6 +5,7 @@
 use crate::error::{Error, Refusal};
 use reqwest::{header::RETRY_AFTER, Response};
 use serde_json::Value;
+use std::time::Duration;
 
 use super::limits::read_limited;
 
@@ -41,14 +42,14 @@ pub(crate) fn uncertain_write(error: Error) -> Error {
 }
 
 /// Convert a non-success response into the matching error.
-pub(super) async fn error_for(response: Response) -> Error {
+pub(super) async fn error_for(response: Response, idle: Duration) -> Error {
     let status = response.status().as_u16();
     let retry_after = response
         .headers()
         .get(RETRY_AFTER)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.trim().parse::<u64>().ok());
-    let body = read_limited(response, ERROR_BODY_LIMIT)
+    let body = read_limited(response, ERROR_BODY_LIMIT, idle)
         .await
         .unwrap_or_default();
     classify(status, retry_after, &body)

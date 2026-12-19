@@ -273,6 +273,11 @@ fn invalid_targets_and_argument_errors_are_machine_readable() {
         )["error"]["code"],
         "invalid_input"
     );
+    // The target is checked before credentials are loaded, so no login is needed.
+    assert_eq!(
+        result(&run(&site, &credentials, &["history", "not-an-id"]), 2)["error"]["code"],
+        "invalid_input"
+    );
     assert_eq!(
         result(&run(&site, &credentials, &["list", "--limit", "0"]), 2)["error"]["code"],
         "invalid_arguments"

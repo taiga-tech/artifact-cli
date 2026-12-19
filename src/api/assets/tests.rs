@@ -1,4 +1,5 @@
 use crate::api::*;
+use crate::error::Retry;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use wiremock::{
@@ -100,16 +101,29 @@ async fn upload_sends_raw_bytes_and_checks_the_stored_hash() {
         )
         .mount(&mismatch)
         .await;
-    assert!(ApiClient::mock(&mismatch.uri())
+    // The upload was accepted, so the stored asset exists whatever its hash.
+    let error = ApiClient::mock(&mismatch.uri())
         .upload_asset(ID, bytes, "image/png")
         .await
-        .is_err());
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            Error::OutcomeUnknown {
+                retry: Retry::CheckAssets,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
     // SVG is sanitized by the service, so a different stored hash is expected.
-    let svg = ApiClient::mock(&mismatch.uri())
-        .upload_asset(ID, b"<svg/>".to_vec(), "image/svg+xml")
-        .await
-        .unwrap();
-    assert_eq!(svg["sanitized"], true);
+    for content_type in ["image/svg+xml", "Image/SVG+XML; charset=utf-8"] {
+        let svg = ApiClient::mock(&mismatch.uri())
+            .upload_asset(ID, b"<svg/>".to_vec(), content_type)
+            .await
+            .unwrap();
+        assert_eq!(svg["sanitized"], true);
+    }
 }
 
 #[tokio::test]

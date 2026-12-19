@@ -62,6 +62,32 @@ async fn push_refuses_an_edited_type_file_before_writing() {
     assert!(error.to_string().contains("index.html"));
 }
 
+/// `init` + `--base-version`: no pulled hashes, and the live entry has no sha256.
+#[tokio::test]
+async fn push_refuses_a_type_file_it_cannot_verify() {
+    let server = MockServer::start().await;
+    let directory = typed_source();
+    fs::remove_file(directory.path().join(".artifact-state.json")).unwrap();
+    fs::write(directory.path().join("index.html"), "<!doctype html><p>x").unwrap();
+    let mut live = detail();
+    live["files"][0].as_object_mut().unwrap().remove("sha256");
+    Mock::given(method("GET"))
+        .and(path(format!("/api/frame/{ID}")))
+        .respond_with(ResponseTemplate::new(200).set_body_json(live))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(500))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let mut options = push_options(&directory, false);
+    options.base_version = Some("v1".into());
+    let error = publish::push(&context(&server), options).await.unwrap_err();
+    assert!(matches!(error, Error::Validation(_)));
+    assert!(error.to_string().contains("index.html"));
+}
+
 #[tokio::test]
 async fn dry_run_excludes_recorded_type_files_offline() {
     let directory = typed_source();

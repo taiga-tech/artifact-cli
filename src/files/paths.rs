@@ -1,6 +1,7 @@
 use super::MAX_LOCAL_FILES;
 use crate::error::{Error, Result};
 use std::collections::{BTreeMap, BTreeSet};
+use unicode_normalization::UnicodeNormalization;
 
 fn invalid() -> Error {
     Error::Validation(
@@ -60,8 +61,14 @@ pub fn skipped_by_collect(path: &str) -> bool {
 fn reserved_digit(value: &str) -> bool {
     matches!(
         value,
-        "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+        "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
     )
+}
+
+/// The name a case-insensitive, normalization-insensitive filesystem (macOS,
+/// Windows) sees: NFC and NFD spellings of "é" name one file on macOS.
+fn collision_key(path: &str) -> String {
+    path.nfc().collect::<String>().to_lowercase()
 }
 
 /// Validate the complete set, including cross-platform filename collisions.
@@ -74,7 +81,7 @@ pub fn validate_set<'a>(paths: impl IntoIterator<Item = &'a str>) -> Result<()> 
         for (position, _) in path.match_indices('/') {
             let directory = &path[..position];
             if directories
-                .insert(directory.to_lowercase(), directory)
+                .insert(collision_key(directory), directory)
                 .is_some_and(|previous| previous != directory)
             {
                 return Err(Error::Validation(
@@ -83,7 +90,7 @@ pub fn validate_set<'a>(paths: impl IntoIterator<Item = &'a str>) -> Result<()> 
             }
         }
         has_index |= path == "index.html";
-        if !files.insert(path.to_lowercase()) {
+        if !files.insert(collision_key(path)) {
             return Err(Error::Validation(
                 "Asset paths contain duplicates or case-insensitive collisions.".into(),
             ));

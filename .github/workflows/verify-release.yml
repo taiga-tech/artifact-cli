@@ -95,7 +95,11 @@ jobs:
 
       - name: Verify the build attestation
         working-directory: ${{ runner.temp }}/verify
-        run: gh attestation verify "$ARCHIVE" --repo "$GH_REPO"
+        run: |
+          gh attestation verify "$ARCHIVE" \
+            --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
+            --source-ref "refs/tags/$TAG"
 
       - name: Install with the shell installer
         if: matrix.installer == 'shell'
@@ -115,19 +119,53 @@ jobs:
           ARTIFACT_CLI_NO_MODIFY_PATH: "1"
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File ./artifact-cli-installer.ps1
 
-      - name: Run the installed command
-        env:
-          XDG_CONFIG_HOME: ${{ runner.temp }}/config
+      - name: Find the installed command
         run: |
           executable="$(find "$RUNNER_TEMP/install" -type f \( -name artifact -o -name artifact.exe \) | head -n 1)"
           if [ -z "$executable" ]; then
             echo "The installer did not install the artifact executable."
             exit 1
           fi
-          actual="$("$executable" --version)"
+          echo "EXECUTABLE=$executable" >> "$GITHUB_ENV"
+
+      # The installer downloads its own copy of the archive. Compare the
+      # installed executable with the one in the attested archive.
+      - name: Check that the installed command came from the attested archive
+        run: |
+          extracted="$RUNNER_TEMP/extracted"
+          mkdir -p "$extracted"
+          if [ "${ARCHIVE##*.}" = zip ]; then
+            SRC="$WORK/$ARCHIVE" DEST="$extracted" pwsh -NoProfile -Command \
+              'Expand-Archive -LiteralPath $env:SRC -DestinationPath $env:DEST'
+          else
+            tar -xzf "$WORK/$ARCHIVE" -C "$extracted"
+          fi
+          attested="$(find "$extracted" -type f -name "$(basename "$EXECUTABLE")" | head -n 1)"
+          if [ -z "$attested" ]; then
+            echo "The archive does not contain $(basename "$EXECUTABLE")."
+            exit 1
+          fi
+          sha256() {
+            if command -v sha256sum > /dev/null; then
+              sha256sum "$1" | awk '{print $1}'
+            else
+              shasum -a 256 "$1" | awk '{print $1}'
+            fi
+          }
+          if [ "$(sha256 "$attested")" != "$(sha256 "$EXECUTABLE")" ]; then
+            echo "The installed executable differs from the one in the attested archive."
+            exit 1
+          fi
+          echo "The installed executable matches the attested archive."
+
+      - name: Run the installed command
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/config
+        run: |
+          actual="$("$EXECUTABLE" --version)"
           echo "$actual"
           if [ "$actual" != "$EXPECTED_VERSION" ]; then
             echo "Expected '$EXPECTED_VERSION'."
             exit 1
           fi
-          "$executable" --help > /dev/null
+          "$EXECUTABLE" --help > /dev/null

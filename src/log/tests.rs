@@ -91,7 +91,7 @@ async fn requests_are_recorded_only_when_asked_for() {
         .await;
     let directory = tempfile::tempdir().unwrap();
     let _guard = capture(directory.path(), false);
-    let payload = json!({"slug": ID});
+    let payload = json!({"slug": ID, "baseVersion": "v1"});
     let _ = ApiClient::mock(&server.uri())
         .deploy(&payload, &Attempt::new())
         .await;

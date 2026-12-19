@@ -12,13 +12,24 @@ use uuid::Uuid;
 use crate::api::{ApiClient, Deployment};
 use crate::id::{artifact_id, artifact_url, validate_version};
 
+/// What a deploy with a `slug` does to that artifact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Target {
+    /// Replace the files of a published version: `baseVersion` is required.
+    Update,
+    /// Update single files: `baseVersion` is required. Not resendable.
+    Files,
+    /// The first version of a staged create, whose ID the service reserved.
+    /// No version exists yet, so there is no `baseVersion`.
+    Reserved,
+}
+
 /// One logical publish. Resending reuses the same ID.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Attempt {
     id: Uuid,
     resend: bool,
-    /// What to tell the caller when an update's outcome is unknown.
-    retry: Retry,
+    target: Target,
 }
 
 impl Attempt {
@@ -26,14 +37,14 @@ impl Attempt {
         Self {
             id: Uuid::new_v4(),
             resend: false,
-            retry: Retry::PushResend,
+            target: Target::Update,
         }
     }
 
     /// The first deploy of a staged create, whose ID the service reserved.
     pub fn for_reserved() -> Self {
         Self {
-            retry: Retry::CheckInfo,
+            target: Target::Reserved,
             ..Self::new()
         }
     }
@@ -41,7 +52,7 @@ impl Attempt {
     /// A partial update of single files. It cannot be rebuilt by `push --resend-attempt`.
     pub fn for_files() -> Self {
         Self {
-            retry: Retry::CheckFiles,
+            target: Target::Files,
             ..Self::new()
         }
     }
@@ -53,7 +64,7 @@ impl Attempt {
         Ok(Self {
             id,
             resend: true,
-            retry: Retry::PushResend,
+            target: Target::Update,
         })
     }
 
@@ -63,6 +74,15 @@ impl Attempt {
 
     pub fn is_resend(&self) -> bool {
         self.resend
+    }
+
+    /// What to tell the caller when an update's outcome is unknown.
+    fn retry(&self) -> Retry {
+        match self.target {
+            Target::Update => Retry::PushResend,
+            Target::Files => Retry::CheckFiles,
+            Target::Reserved => Retry::CheckInfo,
+        }
     }
 
     fn query(&self) -> String {
@@ -95,17 +115,24 @@ impl ApiClient {
                 "Only an update of an existing artifact can be resent".into(),
             ));
         }
-        if let Some(version) = payload.get("baseVersion") {
-            validate_version(
+        match payload.get("baseVersion") {
+            Some(version) => validate_version(
                 version
                     .as_str()
                     .ok_or_else(|| Error::Validation("Invalid baseVersion".into()))?,
-            )?;
+            )?,
+            // Without a base version the service would overwrite whatever is live.
+            None if expected_id.is_some() && attempt.target != Target::Reserved => {
+                return Err(Error::Validation(
+                    "An update of an existing artifact requires baseVersion".into(),
+                ))
+            }
+            None => {}
         }
         let unknown = || Error::OutcomeUnknown {
             attempt_id: Some(attempt.id()),
             retry: if expected_id.is_some() {
-                attempt.retry
+                attempt.retry()
             } else {
                 Retry::None
             },
