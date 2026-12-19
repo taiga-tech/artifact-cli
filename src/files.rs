@@ -51,6 +51,12 @@ pub struct FileBytes {
     pub bytes: Vec<u8>,
 }
 
+/// The content type a remote path's extension gives, or an error for an
+/// unsupported extension.
+pub fn content_type_for(path: &str) -> Result<&'static str> {
+    mime::for_path(path)
+}
+
 /// Original byte length of an encoded upload entry.
 pub fn decoded_len(file: &UploadFile) -> usize {
     if mime::is_text(&file.content_type).unwrap_or(true) {

@@ -1,6 +1,6 @@
 //! `file replace`: one text edit, based on the version it was read from.
 use crate::commands::file;
-use crate::commands::file::tests::fixtures::{context, mount_deploy, posts, replace, serve};
+use crate::commands::file::tests::fixtures::{context, mount_deploy, posts, replace, serve, NOTES};
 use crate::error::Error;
 use serde_json::json;
 use wiremock::{
@@ -115,5 +115,21 @@ async fn a_replace_all_that_would_exceed_18_mib_is_refused_before_building_it() 
     .await
     .unwrap_err();
     assert!(error.to_string().contains("18 MiB"), "{error}");
+    assert!(posts(&server).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_staged_replace_dry_run_reports_what_it_would_stage() {
+    let server = serve("v1").await;
+    let large = "x".repeat(16 * 1024 * 1024);
+    let dry = file::run(
+        &context(&server),
+        replace("notes.txt", "one", &large, false, true),
+    )
+    .await
+    .unwrap();
+    assert_eq!(dry["route"], "staged");
+    assert_eq!(dry["staged_files"], 1);
+    assert_eq!(dry["staged_bytes"], large.len() + NOTES.len() - "one".len());
     assert!(posts(&server).await.is_empty());
 }
