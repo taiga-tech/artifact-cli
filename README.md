@@ -58,7 +58,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\artifact-cli-installer.ps1
 
 インストール後は新しいターミナルで `artifact --version` を実行して確認します。
 
-インストーラで導入した場合は、`artifact-cli-update` で最新のリリースに更新できます。Homebrew、npm、miseで導入した場合は、それぞれの更新コマンドを使います。
+v0.1.0より後のリリースをインストーラで導入した場合は、`artifact-cli-update` で最新のリリースに更新できます（v0.1.0には含まれません）。Homebrew、npm、miseで導入した場合は、それぞれの更新コマンドを使います。
 
 miseを使う場合は `mise use -g github:taiga-tech/artifact-cli@0.1.0` で取得できます。アーカイブから手動で導入する場合は、自分のOSとCPUに合う `artifact-cli-<target>.tar.gz` または `artifact-cli-<target>.zip` を展開し、`artifact`（Windowsは `artifact.exe`）を実行します。Linuxはx64・arm64のmusl版です。バージョンはReleaseのタグに含まれ、アーカイブ名には含まれません。
 

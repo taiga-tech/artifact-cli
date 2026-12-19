@@ -18,7 +18,7 @@ Actionsの固定漏れは `mise run actions:check` で検出します。miseで�
 
 cargo-distとRustのバージョンは `mise.toml` が基準です。`dist-workspace.toml`（`cargo-dist-version`、`rust-toolchain-version`）と各workflowのRustのバージョンは、`mise run versions:check` が `mise.toml` との一致を確認します。この検査は `mise run check` とCIでも実行されます。バージョンを上げるときは、`mise.toml` と一緒にこれらも更新します。
 
-リリースのworkflowは、dist生成の `curl | sh` ではなく、`jdx/mise-action` で `mise.toml` のcargo-distを導入します。miseは、GitHubが報告するダイジェストかリリースのチェックサムファイルで、ダウンロードしたファイルを検証します。この導入は `release.yml` の手編集です。タグ作成前に、`Cargo.toml` のバージョンに対応するタグ名を `dist plan` に渡して確認できます。
+リリースのworkflowは、dist生成の `curl | sh` ではなく、`jdx/mise-action` で `mise.toml` のcargo-distを導入します。バージョンは固定されますが、ダウンロードするファイルのハッシュは固定していません（`mise.lock` はありません）。GitHubがアセットのダイジェストを報告する場合にmiseが照合するのは、転送中の破損の検出にとどまります。リリースのアセットが差し替えられた場合は検出できず、この点は `curl | sh` と同じです。この導入は `release.yml` の手編集です。タグ作成前に、`Cargo.toml` のバージョンに対応するタグ名を `dist plan` に渡して確認できます。
 
 ```bash
 mise install
@@ -76,8 +76,21 @@ gh attestation verify artifact-cli-x86_64-apple-darwin.tar.gz --repo taiga-tech/
 更新用の実行ファイルは、distがaxodotdevの [axoupdater](https://github.com/axodotdev/axoupdater) の既製のバイナリを使って作ります。distはこれにチェックサムを付けないため、`release.yml` を手編集して、attestationの対象に加えています。
 
 ```bash
-gh attestation verify artifact-cli-x86_64-apple-darwin-update --repo taiga-tech/artifact-cli
+gh attestation verify artifact-cli-x86_64-apple-darwin-update \
+  --repo taiga-tech/artifact-cli \
+  --signer-workflow taiga-tech/artifact-cli/.github/workflows/release.yml \
+  --source-ref refs/tags/v0.1.1
 ```
+
+更新の経路で検証される範囲は次のとおりです。
+
+| 段階                                         | 検証されること                                                  | 検証されないこと                                        |
+| -------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------- |
+| インストーラが更新用の実行ファイルを導入する | なし。チェックサムがないため照合されません                      | 取得したファイルが `release.yml` の作ったものであること |
+| 利用者が `gh attestation verify` を実行する  | タグの `release.yml` が作ったファイルであること                 | distがビルド時に取得したaxoupdaterが本物であること      |
+| `artifact-cli-update` が更新する             | なし。最新のインストーラをGitHubのReleaseから取得して実行します | 取得したインストーラとアーカイブのattestation           |
+
+このため、更新の安全性は、GitHubのReleaseのアセットが差し替えられていないことを前提にします。シェルとPowerShellのインストーラによる新規の導入と同じ前提です。
 
 ## 公開後の検証
 
