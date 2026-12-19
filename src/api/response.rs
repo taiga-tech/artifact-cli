@@ -64,7 +64,7 @@ pub(super) fn classify(status: u16, retry_after: Option<u64>, body: &[u8]) -> Er
         }
         403 if has("client_update_required") => Error::OutsideContent,
         403 | 404 if has("not_declared") || has("capability_disabled") => Error::NotDeclared,
-        409 if has("summon_already_answered") => Error::AlreadyAnswered,
+        409 if has("summon_already_answered") => Error::AlreadyAnswered { retried: false },
         409 if has("publish_settling") => Error::Refused {
             kind: Refusal::PublishSettling,
             retry_after,

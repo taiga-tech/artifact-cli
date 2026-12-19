@@ -283,3 +283,15 @@ fn invalid_targets_and_argument_errors_are_machine_readable() {
         "invalid_arguments"
     );
 }
+
+#[test]
+fn assets_list_rejects_an_invalid_target_before_loading_credentials() {
+    let (_base, site, credentials) = fixture();
+    assert_eq!(
+        result(
+            &run(&site, &credentials, &["assets", "list", "not-an-id"]),
+            2
+        )["error"]["code"],
+        "invalid_input"
+    );
+}

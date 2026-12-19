@@ -8,9 +8,19 @@ pub fn home_dir() -> Option<PathBuf> {
 }
 
 /// Where this CLI keeps its own files: `$XDG_CONFIG_HOME/artifact-cli`, then
-/// `~/.config/artifact-cli`.
+/// `~/.config/artifact-cli`. Unit tests get one temporary directory per
+/// process instead, so they never touch the developer's own files.
 pub fn config_dir() -> Result<PathBuf, &'static str> {
-    config_from(&|name| std::env::var_os(name))
+    #[cfg(not(test))]
+    {
+        config_from(&|name| std::env::var_os(name))
+    }
+    #[cfg(test)]
+    {
+        static DIRECTORY: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
+        let base = DIRECTORY.get_or_init(|| tempfile::tempdir().expect("temporary directory"));
+        Ok(base.path().join("artifact-cli"))
+    }
 }
 
 type Lookup<'a> = dyn Fn(&str) -> Option<OsString> + 'a;
