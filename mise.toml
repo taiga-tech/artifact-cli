@@ -21,17 +21,21 @@ run = "cargo clippy --locked --all-targets -- -D warnings"
 
 [tasks.format]
 description = "Format Markdown and Rust files"
-depends = ["format:md", "format:rust"]
+depends = ["format:md", "format:rust", "format:mise"]
 
-[tasks."format:md"]
+[tasks.'format:mise']
+description = "Format mise configuration files"
+run = "mise fmt"
+
+[tasks.'format:md']
 description = "Format Markdown files"
 tools = { "aqua:oxc-project/oxc/oxfmt" = "0.80.0" }
-run = "oxfmt '**/*.{md,markdown}'"
+run = 'oxfmt "**/*.{md,markdown}"'
 
-[tasks."format:md:check"]
+[tasks.'format:md:check']
 description = "Check Markdown formatting"
 tools = { "aqua:oxc-project/oxc/oxfmt" = "0.80.0" }
-run = "oxfmt --check '**/*.{md,markdown}'"
+run = 'oxfmt --check "**/*.{md,markdown}"'
 
 [tasks."format:rust"]
 description = "Format Rust files"
@@ -45,7 +49,14 @@ run = "cargo fmt --all -- --check"
 
 [tasks.check]
 description = "Check formatting, lints, tests, action pins and tool versions without rewriting files"
-depends = ["format:md:check", "format:rust:check", "lint", "test", "actions:check", "versions:check"]
+depends = [
+  "format:md:check",
+  "format:rust:check",
+  "lint",
+  "test",
+  "actions:check",
+  "versions:check",
+]
 
 [tasks."actions:check"]
 description = "Check GitHub Actions are pinned to full commit SHAs"
@@ -87,6 +98,7 @@ tools = { "cargo:cargo-about" = { version = "0.9.3", features = "cli" } }
 run = "cargo about generate --locked about.hbs -o THIRD-PARTY-LICENSES.md"
 
 [tasks."licenses:check"]
+shell = "bash -c"
 description = "Check that THIRD-PARTY-LICENSES.md is up to date"
 tools = { "cargo:cargo-about" = { version = "0.9.3", features = "cli" } }
 run = """
