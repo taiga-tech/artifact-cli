@@ -109,9 +109,11 @@ async fn a_replay_with_the_same_files_advances_the_local_baseline() {
 async fn a_replay_with_different_files_keeps_the_old_baseline() {
     let directory = edited_project();
     let server = replayed_server(&"0".repeat(64)).await;
-    let result = publish::push(&context(&server), options(&directory, ATTEMPT, false))
+    let error = publish::push(&context(&server), options(&directory, ATTEMPT, false))
         .await
-        .unwrap();
+        .unwrap_err();
+    let result = error.as_json();
+    assert_eq!(error.exit_code(), 1);
     assert_eq!(result["ok"], false);
     assert_eq!(result["error"]["code"], "replay_differs");
     assert_eq!(result["local_state_saved"], false);

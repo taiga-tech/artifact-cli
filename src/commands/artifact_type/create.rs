@@ -58,11 +58,9 @@ pub(in crate::commands) async fn create(
     result["type_id"] = json!(type_id);
     result["remote_created"] = json!(true);
     if let Err(error) = client.ensure_private(&deployed.artifact_id).await {
-        result["ok"] = json!(false);
         result["sharing_verified"] = json!(false);
-        result["error"] = error.as_json()["error"].clone();
         result["message"] = json!("The artifact was created, but owner-only access could not be confirmed. Review its Share menu. Do not retry create; use this artifact_id.");
-        return Ok(result);
+        return Err(error.after_create(result));
     }
     result["share_mode"] = json!("owner");
     result["shared"] = json!(false);
@@ -76,10 +74,9 @@ pub(in crate::commands) async fn create(
             result["message"] = json!("Artifact created from its type and pulled. Add the artifact's own files (see SKILL.md), then push.");
         }
         Err(error) => {
-            result["ok"] = json!(false);
             result["local_state_saved"] = json!(false);
-            result["error"] = error.as_json()["error"].clone();
             result["message"] = json!("The artifact was created but could not be pulled. Do not retry create; run artifact pull with this artifact_id.");
+            return Err(error.after_create(result));
         }
     }
     Ok(result)

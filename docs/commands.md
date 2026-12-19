@@ -16,16 +16,17 @@
 
 ## 終了コードとエラーコード
 
-| 終了コード | 意味                                                         | 主なエラーコード                                                                                                                           |
-| ---------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `0`        | 成功                                                         | —                                                                                                                                          |
-| `1`        | その他の失敗、または `ok: false` の部分失敗                  | `network_error`、`unexpected_response`、`remote_error`、`permission_denied`、`not_found`、`filesystem_error`、`outside_content_restricted` |
-| `2`        | 入力・設定・引数の誤り、またはArtifactの状態による拒否       | `invalid_input`、`invalid_arguments`、`configuration_error`、`type_file_locked`、`capability_not_declared`、`summon_already_answered`      |
-| `3`        | 認証が必要                                                   | `authentication_required`                                                                                                                  |
-| `4`        | バージョン競合（ArtifactまたはDBの文書）。何も反映していない | `version_conflict`                                                                                                                         |
-| `5`        | 書き込みの結果が不明。反映されたかもしれない                 | `outcome_unknown`                                                                                                                          |
-| `6`        | サービスが一時的に拒否した、または上限に達したと応答した     | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit`                                                                    |
+| 終了コード | 意味                                                         | 主なエラーコード                                                                                                                                                                            |
+| ---------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `0`        | 成功                                                         | —                                                                                                                                                                                           |
+| `1`        | その他の失敗                                                 | `network_error`、`unexpected_response`、`remote_error`、`permission_denied`、`not_found`、`filesystem_error`、`outside_content_restricted`、`local_metadata_write_failed`、`replay_differs` |
+| `2`        | 入力・設定・引数の誤り、またはArtifactの状態による拒否       | `invalid_input`、`invalid_arguments`、`configuration_error`、`type_file_locked`、`capability_not_declared`、`summon_already_answered`                                                       |
+| `3`        | 認証が必要                                                   | `authentication_required`                                                                                                                                                                   |
+| `4`        | バージョン競合（ArtifactまたはDBの文書）。何も反映していない | `version_conflict`                                                                                                                                                                          |
+| `5`        | 書き込みの結果が不明。反映されたかもしれない                 | `outcome_unknown`                                                                                                                                                                           |
+| `6`        | サービスが一時的に拒否した、または上限に達したと応答した     | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit`                                                                                                                     |
 
+- 部分失敗：途中まで成功してから失敗した場合、`--json` の出力には、完了した作業（`uploaded` など）と `ok: false`、`error` が入ります。終了コードは、`--split` と同じく原因のエラーの終了コードです。例えば `assets upload` の2件目が `outcome_unknown` なら終了コード5です。ただし `create` と `create --type` で、artifactを作ったあとの手順（共有設定の確認、pull、ローカルへの保存）が失敗した場合は、原因にかかわらず終了コード1です。再実行するとartifactがもう一つできるためです。`error.code` には原因のコード（`rate_limited` など）が入り、`hint` は再実行せずに `artifact_id` を使うよう案内します。通常の表示でも、同じ内容をJSONで標準出力に表示します。
 - `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback`・`file replace`・`file patch` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
 - `share` の変更（`--mode`・`--add`・`--remove`）：変更の送信に加えて、送信後の確認の読み取りに失敗した場合も、失敗の種類（429・401 などを含む）を問わず `outcome_unknown` になります。変更はすでに反映されているかもしれません。送り直しの対象外です。引数を付けない `share` で、反映されたかを確認します。
 - 結果を確認できない2xx応答：サービスが2xxを返しても、本文から反映の有無を判断できない書き込みは、`unexpected_response`（終了コード1）ではなく `outcome_unknown`（終了コード5）にします。対象は次のとおりです。確認先は `hint` に出ます。どれも同じコマンドをそのまま再実行せず、確認してから必要なときだけやり直します。
@@ -118,7 +119,7 @@ CLIは、配信先への書き込みと失敗したコマンドを `logs/YYYY-MM
 2026-01-01T00:00:00.000000Z  INFO run{id=1a2b3c4d cmd="delete"}: artifact_cli::commands::record: write_start artifact_id="11111111-1111-1111-1111-111111111111"
 ```
 
-`attempt_id` で送り直せるかは、コマンドによって異なります。`error` の `hint` に従ってください。途中まで成功した書き込みでは `error` の記録がないため、`write_end` の `hint` を参照してください。`create` と `create --type` は送り直せません。
+`attempt_id` で送り直せるかは、コマンドによって異なります。`error` の `hint` に従ってください。途中まで成功した書き込み（部分失敗）では、`write_end`（`ok=false`）に完了した作業の `artifact_id` と `version` が残り、その後に `error` の記録が続きます。`create` と `create --type` は送り直せません。
 
 ```bash
 grep ': attempt ' ~/.config/artifact-cli/logs/*.log
@@ -217,7 +218,7 @@ CLIは作成後に `.artifact.toml` と `.artifact-state.json` を保存しま�
 
 作成後の権限変更やローカル保存に失敗した場合でも、リモートの作成は完了している場合があります。呼び出し側は `artifact_id`、`remote_created`、`sharing_verified`、`local_state_saved` を確認します。利用者は同じ作成を繰り返す前に、返されたIDの状態を確認します。
 
-配信先への書き込み後にローカル保存が失敗した場合、CLIは `ok: false`、`remote_written: true`、`local_state_saved: false` と終了コード1を返します。CLIは完了した配信先の書き込みを取り消しません。この扱いは `push` にも適用します。
+配信先への書き込み後にローカル保存が失敗した場合、CLIは `ok: false`、`remote_written: true`、`local_state_saved: false` と終了コード1（`error.code: local_metadata_write_failed`）を返します。続く権限確認にも失敗した場合は、`error.code` が権限確認のエラーのコードになります。どちらの場合も、終了コードは原因にかかわらず1です（[終了コードとエラーコード](#終了コードとエラーコード)）。CLIは完了した配信先の書き込みを取り消しません。この扱いは `push` にも適用します。
 
 ## 型からの新規作成
 
@@ -245,7 +246,7 @@ artifact types instances Slides --scope mine --limit 20
 
 CLIは作成リクエストに毎回新しい冪等キーを付けます。CLIは作成後に閲覧権限を所有者のみに設定・確認し、続けて `--output` へ取得します。作成直後のArtifactは型のファイルだけを持ちます。利用者は型の `SKILL.md` に従ってArtifact自身のファイル（例: `project/` 以下）を追加し、`push` で反映します（[型付きArtifact](#型付きartifact)）。CLIはファイルの中身が型の形式に合っているかを検証しません。
 
-作成後の権限確認や取得に失敗した場合、CLIは `ok: false`、`remote_created: true` と作成済みの `artifact_id` を返します。利用者は作成を繰り返さず、そのIDで `share` や `pull` を実行します。
+作成後の権限確認や取得に失敗した場合、CLIは `ok: false`、`remote_created: true` と作成済みの `artifact_id` を返します。終了コードは原因にかかわらず1で、`error.code` に失敗した確認や取得のエラーのコードが入ります（[終了コードとエラーコード](#終了コードとエラーコード)）。利用者は作成を繰り返さず、そのIDで `share` や `pull` を実行します。
 
 ## 実行環境の仕様（contract）
 
@@ -392,7 +393,7 @@ CLIは更新直前に現在の配信バージョンと基準を比較し、送�
 `replayed: true` の場合、CLIは返されたバージョンのファイルのSHA-256を取得し、今回送ったファイルと比べます。
 
 - 一致すれば、`.artifact-state.json` の基準を進めます。
-- 最初の送信の後にローカルのファイルを変更していた場合など、一致しないときやハッシュが取得できないときは、基準を進めません。`ok: false`、`error.code: replay_differs`、`local_state_saved: false` を返します。
+- 最初の送信の後にローカルのファイルを変更していた場合など、一致しないときやハッシュが取得できないときは、基準を進めません。`ok: false`、`error.code: replay_differs`、`local_state_saved: false` と終了コード1を返します。
 
 この場合、利用者は新しいディレクトリへpullしてから変更を比べます。
 
@@ -521,13 +522,13 @@ artifact profiles "$ARTIFACT_ID" u_xxx u_yyy
 - 返信を待っているスレッドでは、CLIは `answers_summon: true` を付けて、依頼に答えたことを伝えます。
 - 結果の `id` はクライアントIDです。返信の結果が分からなかった（`outcome_unknown`）ときは、まず `comments list --thread <スレッドID>` でClaudeの返信が付いたかを確かめます。付いていなければ、同じ `--id` を付けて再実行します。同じ `--id` が二重に投稿されないことは、サービスの動作として想定していますが、実機では確認していません（返信の成功と再送は未確認です）。
   - 同じ `--id` の返信が二重に投稿されることはありません。サービスは `replayed: true`、または `summon_already_answered` を返します。どちらになるかは実環境で確認できていません（形式未検証）。
-  - `--id` を付けて再実行し、`summon_already_answered` が返った場合は、最初の返信がすでに投稿されている可能性があります。この場合CLIは、`ok: false` とともにスレッドを確認するよう `hint` で案内します。
+  - `--id` を付けて再実行し、`summon_already_answered` が返った場合は、最初の返信がすでに投稿されている可能性があります。この場合CLIは、`ok: false` とともにスレッドを確認するよう `hint` で案内します。終了コードは2です。
 
 「Send to Claude」は、claude.ai のClaudeに依頼を渡す機能です。2026-12-02の確認では、claude.ai のClaudeが約7〜9秒後に返信しました。そのため、CLIから返信する前にスレッドが回答済みになり、`summon_already_answered` になることがあります。
 
 ### `comments resolve`
 
-`comments resolve` は、指定したスレッドを順に解決します。途中で失敗した場合は、`ok: false`、それまでに解決した `resolved`、失敗した `failed_thread` とエラーを返します。
+`comments resolve` は、指定したスレッドを順に解決します。途中で失敗した場合は、`ok: false`、それまでに解決した `resolved`、失敗した `failed_thread` とエラーを返します。終了コードはそのエラーの終了コードです。
 
 スレッドの新規作成や、あなた自身の名前でのコメントには、ブラウザのセッションが必要です。そのため、このCLIでは行えません。
 
@@ -557,13 +558,13 @@ artifact assets delete "$ARTIFACT_ID" "$ASSET_ID" --yes
   - 種類は拡張子から決めます。対応する拡張子は png・jpg・gif・webp・svg・mp4・webm・pdf・woff2・woff・ttf・otf・csv・md・json・txt・css・js です。それ以外は `--type` で指定します。
   - CLIは、送る前にすべてのファイルを確かめます。
   - 保存された `sha256` は、送ったデータと照合します。一致しなければ、データは保存されていますが中身を確かめられないため `outcome_unknown` を返します。ただしSVGはサービスが安全な形に書き換えるため、照合しません。その場合は `sanitized: true` を返します。
-  - 途中で失敗した場合は、`ok: false` と、それまでに追加したもの（`uploaded`）を返します。
+  - 途中で失敗した場合は、`ok: false` と、それまでに追加したもの（`uploaded`）を返します。終了コードはそのエラーの終了コードです（結果が不明なら5）。
 - `get`：データを `--output` の新しいファイルに保存します。
   - 既存のファイルやシンボリックリンクには書き込みません。
   - 取得には、管理APIの認証情報ではなく、ファイル取得用のトークンを使います。
   - 一覧のサイズと `sha256` で照合し、一致しなければ書き込みません。
 - `copy`：別のArtifactから1〜10件をコピーします。コピーしたデータには新しいIDが付きます。
-- `delete`：データを完全に削除します。`--yes` が必要です。途中で失敗した場合は、`ok: false` とそれまでの結果を返します。
+- `delete`：データを完全に削除します。`--yes` が必要です。途中で失敗した場合は、`ok: false` とそれまでの結果を返します。終了コードはそのエラーの終了コードです。
 
 追加・コピー・削除の結果が分からないとき（`outcome_unknown`）は、送り直さずに `assets list` で確かめます。追加をそのまま送り直すと、同じデータが二重に登録されることがあります。サービスが2xxを返しても応答が不完全で、追加・コピー・削除の結果を確かめられないときも、同じ扱いです。
 

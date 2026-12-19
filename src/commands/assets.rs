@@ -15,7 +15,8 @@ const MAX_SVG_BYTES: u64 = 2 * 1024 * 1024;
 pub(super) async fn run(context: &Context, action: AssetAction) -> Result<Value> {
     match action {
         AssetAction::List { target: input } => {
-            context.client()?.list_assets(&target(Some(&input))?).await
+            let id = target(Some(&input))?;
+            context.client()?.list_assets(&id).await
         }
         AssetAction::Upload {
             target: input,
@@ -103,11 +104,7 @@ pub(super) fn check_file(path: &Path, content_type: &str) -> Result<u64> {
             path.display()
         )));
     }
-    let limit = if content_type == "image/svg+xml" {
-        MAX_SVG_BYTES
-    } else {
-        MAX_ASSET_BYTES as u64
-    };
+    let limit = size_limit(content_type);
     if metadata.len() == 0 || metadata.len() > limit {
         return Err(Error::Validation(format!(
             "{}: an asset must be 1 byte to {} MiB",
@@ -116,6 +113,16 @@ pub(super) fn check_file(path: &Path, content_type: &str) -> Result<u64> {
         )));
     }
     Ok(metadata.len())
+}
+
+/// SVG has its own smaller limit, whatever parameters follow its media type.
+fn size_limit(content_type: &str) -> u64 {
+    let essence = content_type.split(';').next().unwrap_or("").trim();
+    if essence.eq_ignore_ascii_case("image/svg+xml") {
+        MAX_SVG_BYTES
+    } else {
+        MAX_ASSET_BYTES as u64
+    }
 }
 
 async fn upload(
@@ -136,11 +143,7 @@ async fn upload(
     let mut loaded = Vec::new();
     let mut total: u64 = 0;
     for (path, kind, size) in checked {
-        let limit = if kind == "image/svg+xml" {
-            MAX_SVG_BYTES
-        } else {
-            MAX_ASSET_BYTES as u64
-        };
+        let limit = size_limit(&kind);
         let bytes = crate::files::read_regular_file(path, limit as usize)?;
         if bytes.len() as u64 != size {
             return Err(Error::Validation(format!(
@@ -165,10 +168,9 @@ async fn upload(
                 uploaded.push(asset);
             }
             Err(error) if !uploaded.is_empty() => {
-                return Ok(json!({
-                    "ok": false, "artifact_id": id, "uploaded": uploaded,
-                    "failed_file": path, "error": error.as_json()["error"],
-                }))
+                return Err(error.partial(json!({
+                    "artifact_id": id, "uploaded": uploaded, "failed_file": path,
+                })))
             }
             Err(error) => return Err(error),
         }
@@ -235,10 +237,9 @@ async fn delete(context: &Context, input: &str, assets: &[String]) -> Result<Val
         match client.delete_asset(&id, asset).await {
             Ok(deleted) => results.push(json!({"asset_id": asset, "deleted": deleted})),
             Err(error) if !results.is_empty() => {
-                return Ok(json!({
-                    "ok": false, "artifact_id": id, "results": results,
-                    "failed_asset": asset, "error": error.as_json()["error"],
-                }))
+                return Err(error.partial(json!({
+                    "artifact_id": id, "results": results, "failed_asset": asset,
+                })))
             }
             Err(error) => return Err(error),
         }

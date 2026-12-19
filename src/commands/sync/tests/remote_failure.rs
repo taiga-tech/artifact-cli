@@ -85,7 +85,7 @@ async fn failed_local_state_save_retains_successful_remote_creation_without_retr
         .expect(1)
         .mount(&server)
         .await;
-    let result = publish::create(
+    let error = publish::create(
         &context(&server),
         directory.path(),
         Some("Example".into()),
@@ -94,7 +94,9 @@ async fn failed_local_state_save_retains_successful_remote_creation_without_retr
         None,
     )
     .await
-    .unwrap();
+    .unwrap_err();
+    let result = error.as_json();
+    assert_eq!(error.exit_code(), 1);
     assert_eq!(result["ok"], false);
     assert_eq!(result["artifact_id"], ID);
     assert_eq!(result["version"], "v1");

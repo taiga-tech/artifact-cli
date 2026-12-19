@@ -1,12 +1,12 @@
 use crate::api::Attempt;
 use crate::commands::stage::{stage, with_reserved};
 use crate::commands::sync::declare::Declaration;
-use crate::commands::sync::payload::{plan, preview, record_saved};
+use crate::commands::sync::payload::{plan, preview, record_saved, reject_skipped};
 use crate::commands::sync::typed::exclude_type_files;
 use crate::commands::Context;
 use crate::config::{Project, State};
 use crate::error::{Error, Result};
-use crate::files::{collect, skipped_by_collect, Bundle};
+use crate::files::collect;
 use crate::id::{artifact_id, validate_version};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -88,27 +88,30 @@ pub(in crate::commands) async fn create(
     let saved = project.save_new().and_then(|()| project.save_state(&state));
     let mut result = serde_json::to_value(&deployed)
         .map_err(|_| Error::Protocol("Cannot encode deployment result".into()))?;
-    record_saved(&mut result, saved);
+    let saved = record_saved(&mut result, saved);
     if let Some(declared) = declared {
         result["declaration"] = declared;
     }
     result["remote_created"] = json!(true);
     result["route"] = json!(route);
     result["files"] = json!(bundle.manifest.len());
-    match client.ensure_private(&deployed.artifact_id).await {
+    let shared = client.ensure_private(&deployed.artifact_id).await;
+    match &shared {
         Ok(()) => {
             result["share_mode"] = json!("owner");
             result["shared"] = json!(false);
             result["sharing_verified"] = json!(true);
         }
-        Err(error) => {
-            result["ok"] = json!(false);
+        Err(_) => {
             result["sharing_verified"] = json!(false);
-            result["error"] = error.as_json()["error"].clone();
             result["message"] = json!("The artifact was created, but owner-only access could not be confirmed. Review its Share menu. Do not retry create; use this artifact_id.");
         }
     }
-    Ok(result)
+    // An unconfirmed sharing state outranks a local save failure.
+    match shared.and(saved) {
+        Ok(()) => Ok(result),
+        Err(error) => Err(error.after_create(result)),
+    }
 }
 
 pub(in crate::commands) async fn push(context: &Context, options: PushOptions) -> Result<Value> {
@@ -273,11 +276,11 @@ pub(in crate::commands) async fn push_checked(
         result["declaration"] = declared;
     }
     if !replay_matches {
-        result["ok"] = json!(false);
         result["local_state_saved"] = json!(false);
-        result["error"] = json!({"code":"replay_differs","message":"The resent attempt had already been applied, but its files could not be confirmed to match the local source."});
         result["message"] = json!("The earlier attempt was applied, but it could not be confirmed to match the local files, so the local baseline was kept. Pull into a new directory before further edits.");
-    } else if let Some(project) = &project {
+        return Err(Error::ReplayDiffers.partial(result));
+    }
+    let saved = if let Some(project) = &project {
         // Record only type files present locally; the state keeps a checksum for each.
         let type_files = type_files
             .into_keys()
@@ -285,50 +288,14 @@ pub(in crate::commands) async fn push_checked(
             .collect();
         let state = State::new(&project.config, deployed.version, bundle.sha256)
             .with_type_files(type_files);
-        record_saved(&mut result, project.save_state(&state));
+        record_saved(&mut result, project.save_state(&state))
     } else {
         result["local_state_saved"] = json!(false);
         result["message"] = json!("Artifact updated. No project configuration was present; use the returned version as --base-version next time.");
-    }
-    Ok(result)
-}
-
-/// A pulled file under a directory that collection skips would be deleted by
-/// the replacing deploy. Refuse while the file is still present locally. Files
-/// the type owns are kept by a replace upload, so `type_owned` exempts them.
-fn reject_skipped(
-    source: &Path,
-    saved: Option<&State>,
-    bundle: &Bundle,
-    type_owned: impl Fn(&str) -> bool,
-) -> Result<()> {
-    let mut skipped = Vec::new();
-    for path in saved.iter().flat_map(|state| state.sha256.keys()) {
-        if bundle.sha256.contains_key(path) || !skipped_by_collect(path) || type_owned(path) {
-            continue;
-        }
-        if present(&source.join(path))? {
-            skipped.push(path.as_str());
-        }
-    }
-    if skipped.is_empty() {
-        return Ok(());
-    }
-    Err(Error::Validation(format!("Source collection skips node_modules and target directories, so pushing would delete these files from the artifact: {}. No upload was performed; move them to another directory first.", skipped.join(", "))))
-}
-
-/// Only a confirmed absence counts as deleted; any other error stops the push.
-fn present(path: &Path) -> Result<bool> {
-    match std::fs::symlink_metadata(path) {
-        Ok(_) => Ok(true),
-        Err(error)
-            if matches!(
-                error.kind(),
-                std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-            ) =>
-        {
-            Ok(false)
-        }
-        Err(error) => Err(error.into()),
+        Ok(())
+    };
+    match saved {
+        Ok(()) => Ok(result),
+        Err(error) => Err(error.partial(result)),
     }
 }
