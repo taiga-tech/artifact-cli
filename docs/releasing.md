@@ -18,7 +18,15 @@ Actionsの固定漏れは `mise run actions:check` で検出します。miseで�
 
 cargo-distとRustのバージョンは `mise.toml` が基準です。`dist-workspace.toml`（`cargo-dist-version`、`rust-toolchain-version`）と各workflowのRustのバージョンは、`mise run versions:check` が `mise.toml` との一致を確認します。この検査は `mise run check` とCIでも実行されます。バージョンを上げるときは、`mise.toml` と一緒にこれらも更新します。
 
-リリースのworkflowは、dist生成の `curl | sh` ではなく、`jdx/mise-action` で `mise.toml` のcargo-distを導入します。バージョンは固定されますが、ダウンロードするファイルのハッシュは固定していません（`mise.lock` はありません）。GitHubがアセットのダイジェストを報告する場合にmiseが照合するのは、転送中の破損の検出にとどまります。リリースのアセットが差し替えられた場合は検出できず、この点は `curl | sh` と同じです。この導入は `release.yml` の手編集です。タグ作成前に、`Cargo.toml` のバージョンに対応するタグ名を `dist plan` に渡して確認できます。
+`mise.toml` の `lockfile = true` により、miseのツールの取得元URLとSHA-256を、プラットフォームごとに `mise.lock` に記録します。ツールやそのバージョンを変えたら、次のコマンドで `mise.lock` を更新して一緒にコミットします。対象のプラットフォームは、CIとリリースの実行環境です。
+
+```bash
+mise lock --platform linux-x64,linux-arm64,macos-x64,macos-arm64,windows-x64
+```
+
+Rust（rustupで導入）と `cargo:` のツール（crates.ioからビルド）は、`mise.lock` にチェックサムを持ちません。Rustはバージョンだけを固定し、`cargo:` のツールはCargoがcrates.ioのチェックサムで照合します。workflowで使うmise本体のバージョン（`jdx/mise-action` の `version`）は、`mise.lock` を作ったmiseと同じかそれ以降にします。
+
+リリースのworkflowは、dist生成の `curl | sh` ではなく、`jdx/mise-action` で `mise.toml` のcargo-distを導入します。miseは、ダウンロードしたファイルを `mise.lock` に記録したSHA-256と照合し、一致しなければ導入を止めます。このため、ロックを作った後にリリースのアセットが差し替えられた場合も検出できます。この導入は `release.yml` の手編集です。タグ作成前に、`Cargo.toml` のバージョンに対応するタグ名を `dist plan` に渡して確認できます。
 
 ```bash
 mise install

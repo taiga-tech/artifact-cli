@@ -1,3 +1,7 @@
+[settings]
+# mise.lock pins each tool's download URL and checksum per platform.
+lockfile = true
+
 [tools]
 rust = "1.100.1"
 "github:axodotdev/cargo-dist" = "0.34.0"

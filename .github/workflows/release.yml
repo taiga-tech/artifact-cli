@@ -56,11 +56,12 @@ jobs:
       - name: Install Rust
         run: rustup update "1.100.1" --no-self-update && rustup default "1.100.1"
       # Hand-edited: dist generates a `curl | sh` install. mise installs the
-      # cargo-dist version pinned in mise.toml; no download hash is pinned.
+      # cargo-dist version pinned in mise.toml and checks its download against
+      # the checksum in mise.lock.
       - name: Install dist with mise
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: 2026.11.8
+          version: 2026.12.8
           install_args: github:axodotdev/cargo-dist
           cache: false
       - name: Put dist on the PATH
@@ -115,11 +116,12 @@ jobs:
       - name: Use rustup to set correct Rust version
         run: rustup update "1.100.1" --no-self-update && rustup default "1.100.1"
       # Hand-edited: dist generates a `curl | sh` install. mise installs the
-      # cargo-dist version pinned in mise.toml; no download hash is pinned.
+      # cargo-dist version pinned in mise.toml and checks its download against
+      # the checksum in mise.lock.
       - name: Install dist with mise
         uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          version: 2026.11.8
+          version: 2026.12.8
           install_args: github:axodotdev/cargo-dist
           cache: false
       - name: Put dist on the PATH
