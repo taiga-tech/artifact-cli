@@ -27,6 +27,7 @@
 | `6`        | サービスが一時的に拒否した、または上限に達したと応答した     | `publish_settling`、`rate_limited`、`service_unavailable`、`plan_limit`                                                                    |
 
 - `outcome_unknown`：`--json` のエラーに `attempt_id` と `hint` が付きます。同じコマンドをそのまま再実行しないでください。履歴で反映されたかを確認するか、`push` の場合は `push --resend-attempt <attempt_id>` で同じ試行を送り直せます。`create`・`create --type`・`rollback`・`file replace`・`file patch` は送り直しの対象外です。`list` や `history` で、反映されたかを確認します。
+- `share` の変更（`--mode`・`--add`・`--remove`）：変更の送信に加えて、送信後の確認の読み取りに失敗した場合も、失敗の種類（429・401 などを含む）を問わず `outcome_unknown` になります。変更はすでに反映されているかもしれません。送り直しの対象外です。引数を付けない `share` で、反映されたかを確認します。
 - 結果を確認できない2xx応答：サービスが2xxを返しても、本文から反映の有無を判断できない書き込みは、`unexpected_response`（終了コード1）ではなく `outcome_unknown`（終了コード5）にします。対象は次のとおりです。確認先は `hint` に出ます。どれも同じコマンドをそのまま再実行せず、確認してから必要なときだけやり直します。
   - `rename`：応答に新しいバージョンがない。`history` と `info` で確かめます。
   - `db set`・`db update`・`db edit`：応答に数値の `version` がない。`db get` で確かめます。`db delete` は、応答が JSON オブジェクトであることだけを確かめます（削除の応答の形は実機で確認していません）。
@@ -361,6 +362,8 @@ artifact push --resend-attempt "$ATTEMPT_ID"
 `create`、`push`、`rollback` の結果には、`attempt_id` と `replayed` が含まれます。`create --type` の結果には `replayed` だけが含まれます。
 
 CLIは更新直前に現在の配信バージョンと基準を比較し、送信時にも `baseVersion` を付けます。競合が起きた場合、利用者は配信内容を新しいディレクトリへ取得し、変更を比較します。
+
+送信はファイル一式の置換で、収集は `node_modules` と `target` のディレクトリ（大文字小文字を問わない）を外します。取得したファイルがそこにあり、ローカルにまだ残っていると、送れば配信先から消えます。CLIはこの場合 `--dry-run` を含めて何も送らずに `invalid_input` で止め、該当するパスを示します。ファイルを別のディレクトリへ移してから `push` します。型が持つファイルは置換でも残るので、この確認の対象外です。ファイルがあるかを権限などの理由で確かめられないときは、消えたとみなさずに `filesystem_error` で止めます。
 
 ### 結果が不明な更新の再送
 

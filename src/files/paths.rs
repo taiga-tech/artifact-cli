@@ -46,6 +46,17 @@ pub fn validate_path(path: &str) -> Result<()> {
     Ok(())
 }
 
+/// Whether source collection leaves this path out: some component is a
+/// `node_modules` or `target` directory, in any letter case.
+pub fn skipped_by_collect(path: &str) -> bool {
+    path.split('/').any(|part| {
+        matches!(
+            part.to_ascii_lowercase().as_str(),
+            "node_modules" | "target"
+        )
+    })
+}
+
 fn reserved_digit(value: &str) -> bool {
     matches!(
         value,

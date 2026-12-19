@@ -3,6 +3,7 @@ pub(super) mod fixtures;
 pub(super) mod remote;
 pub(super) mod remote_failure;
 pub(super) mod resend;
+pub(super) mod skipped;
 pub(super) mod staged;
 pub(super) mod staged_create;
 pub(super) mod typed;

@@ -1,6 +1,6 @@
 use super::{
-    bundle_from_files, mime, validate_path, Bundle, FileBytes, MAX_BYTES, MAX_LOCAL_BYTES,
-    MAX_LOCAL_FILES,
+    bundle_from_files, mime, skipped_by_collect, validate_path, Bundle, FileBytes, MAX_BYTES,
+    MAX_LOCAL_BYTES, MAX_LOCAL_FILES,
 };
 use crate::error::{Error, Result};
 use std::fs::{self, File, Metadata};
@@ -94,12 +94,7 @@ impl Collector<'_> {
             let name = name
                 .to_str()
                 .ok_or_else(|| Error::Validation("Asset filenames must be valid UTF-8.".into()))?;
-            if name.starts_with('.')
-                || matches!(
-                    name.to_ascii_lowercase().as_str(),
-                    "node_modules" | "target"
-                )
-            {
+            if name.starts_with('.') || skipped_by_collect(name) {
                 continue;
             }
             let metadata = fs::symlink_metadata(entry.path())?;
