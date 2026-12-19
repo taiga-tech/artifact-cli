@@ -1,10 +1,11 @@
 use crate::api::Attempt;
 use crate::commands::stage::{stage, with_reserved};
+use crate::commands::sync::attempt;
 use crate::commands::sync::declare::Declaration;
 use crate::commands::sync::payload::{plan, preview, record_saved, reject_skipped};
 use crate::commands::sync::typed::exclude_type_files;
 use crate::commands::Context;
-use crate::config::{Project, State};
+use crate::config::{AttemptRecord, Project, State};
 use crate::error::{Error, Result};
 use crate::files::collect;
 use crate::id::{artifact_id, validate_version};
@@ -167,6 +168,10 @@ pub(in crate::commands) async fn push_checked(
     if let Some(base) = &base {
         validate_version(base)?;
     }
+    let record = attempt
+        .is_resend()
+        .then(|| attempt::recorded(&attempt, &id, base.as_deref()))
+        .transpose()?;
     let bundle = collect(&source)?;
     // Offline, the type files recorded at pull decide; a real push checks again below.
     reject_skipped(&source, saved_state.as_ref(), &bundle, |path| {
@@ -239,6 +244,18 @@ pub(in crate::commands) async fn push_checked(
         .or(current.title)
         .or(configured_title)
         .unwrap_or_else(|| "Artifact".into());
+    let sending = AttemptRecord {
+        attempt_id: attempt.id(),
+        artifact_id: id.clone(),
+        base_version: base.clone(),
+        sha256: upload.sha256.clone(),
+        title: title.clone(),
+        label: options.label.clone(),
+        declaration: options.declaration.as_ref().map(Declaration::requested),
+    };
+    if let Some(record) = &record {
+        attempt::same_request(&attempt, record, &sending)?;
+    }
     let plan = plan(
         &upload,
         &title,
@@ -258,7 +275,11 @@ pub(in crate::commands) async fn push_checked(
     if !staged.is_empty() {
         stage(&client, Some(&id), &staged, &mut None).await?;
     }
-    let deployed = client.deploy(&body, &attempt).await?;
+    // Without a record the push still deploys; only a resend becomes unavailable.
+    let recorded = record.is_some() || attempt::record(&sending);
+    let deployed = client.deploy(&body, &attempt).await;
+    attempt::settle(&attempt, &deployed);
+    let deployed = deployed.map_err(|error| attempt::without_resend(error, recorded))?;
     // A replay answers with the version the first send created. Adopt it as the
     // local baseline only if it holds exactly the files this push sent.
     let replay_matches = !deployed.replayed
@@ -272,6 +293,9 @@ pub(in crate::commands) async fn push_checked(
     result["route"] = json!(route);
     result["type_files_excluded"] = json!(excluded);
     result["base_version"] = json!(base);
+    if !recorded {
+        result["attempt_recorded"] = json!(false);
+    }
     if let Some(declared) = declared {
         result["declaration"] = declared;
     }

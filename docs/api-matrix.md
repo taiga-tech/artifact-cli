@@ -23,7 +23,7 @@ Issue #1 で扱うArtifact関連APIについて、CLIの対応と確認状況を
 
 - 更新（deploy）は、送るたびに `attempt_id` を付けます。CLIが自動で再送することはありません。
 - 書き込みが2xxを返しても、本文から反映の有無を判断できないとき（`rename` のバージョンなし、`db` の書き込みのバージョンなし、`db batch` の結果数の不一致、`assets upload` / `copy` / `delete` の不完全な応答、`assets upload` の `sha256` の不一致）も `outcome_unknown` にし、確認用の案内（`Retry`）を付けます。詳しくは `docs/commands.md` の終了コードの節にあります。2026-12-06 時点では、ダミー応答の自動テストだけで確認しています（実機で不完全な2xxを再現したものではありません）。
-- 結果が分からないときは、終了コード5の `outcome_unknown` と `attempt_id` を返します。pushの場合は、利用者が `push --resend-attempt` で同じ試行に `resend=1` を付けて送れます。`create`・`create --type`・`rollback` は送り直しの対象外で、利用者は一覧や履歴で反映されたかを確認します。
+- 結果が分からないときは、終了コード5の `outcome_unknown` と `attempt_id` を返します。pushの場合は、利用者が `push --resend-attempt` で同じ試行に `resend=1` を付けて送れます。CLIは送信前に書いた試行の記録と照合し、更新先・基準バージョン・ファイル・タイトル・ラベル・宣言が同じ場合だけ送ります。`create`・`create --type`・`rollback` は送り直しの対象外で、利用者は一覧や履歴で反映されたかを確認します。
 - `409 publish_settling`、`429`、`503`（deploy以外）は終了コード6を返し、サービスが返した `Retry-After` も出力します。この場合もCLIは自動で再試行しません。
 - 競合（`409`・`412`）は終了コード4を返して止まります。CLIは `force` も、最新バージョンを基準にした送り直しも使いません。
 

@@ -131,23 +131,37 @@ async fn a_prepare_that_asks_for_unknown_content_is_refused() {
 async fn a_resent_push_stages_again_before_resending_the_same_attempt() {
     let server = MockServer::start().await;
     let hash = sha(big().as_bytes());
-    let attempt = "22222222-2222-4222-8222-222222222222";
     mount_detail(&server).await;
     mount_prepare(&server, std::slice::from_ref(&hash)).await;
     mount_upload_echo(&server, &hash, big().len()).await;
     Mock::given(method("POST"))
         .and(path("/api/frame/deploy/direct"))
-        .and(wiremock::matchers::query_param("attempt_id", attempt))
         .and(wiremock::matchers::query_param("resend", "1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"slug":ID,"version":"v1"})))
+        .with_priority(1)
         .expect(1)
         .mount(&server)
         .await;
+    Mock::given(method("POST"))
+        .and(path("/api/frame/deploy/direct"))
+        .respond_with(ResponseTemplate::new(504))
+        .mount(&server)
+        .await;
     let directory = initialized();
+    let context = context(&server);
+    let attempt = match publish::push(&context, push_options(&directory, false)).await {
+        Err(Error::OutcomeUnknown {
+            attempt_id: Some(id),
+            ..
+        }) => id,
+        other => panic!("expected outcome_unknown, got {other:?}"),
+    };
+    let first = posts(&server).await.len();
     let mut options = push_options(&directory, false);
-    options.resend_attempt = Some(attempt.into());
-    publish::push(&context(&server), options).await.unwrap();
-    let sent = posts(&server).await;
+    options.resend_attempt = Some(attempt.clone());
+    let result = publish::push(&context, options).await.unwrap();
+    assert_eq!(result["attempt_id"], attempt.as_str());
+    let sent = posts(&server).await.split_off(first);
     let order: Vec<_> = sent.iter().map(|(path, _)| path.as_str()).collect();
     assert_eq!(
         order,

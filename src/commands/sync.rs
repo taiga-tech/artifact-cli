@@ -1,4 +1,5 @@
 //! Moving whole file sets between a local project and an artifact.
+mod attempt;
 pub(super) mod declare;
 mod diff;
 pub(super) mod payload;

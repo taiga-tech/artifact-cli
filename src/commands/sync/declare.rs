@@ -68,6 +68,11 @@ impl Declaration {
         }))
     }
 
+    /// The flags as given, for comparing a resend with the attempt it resends.
+    pub(in crate::commands) fn requested(&self) -> Value {
+        json!({"capabilities": self.capabilities, "contract": self.contract})
+    }
+
     /// What a dry run would declare; the contract is not checked offline.
     pub(in crate::commands) fn preview(&self) -> Value {
         json!({
