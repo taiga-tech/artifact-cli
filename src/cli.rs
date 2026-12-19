@@ -243,4 +243,10 @@ pub enum Command {
         #[arg(long)]
         once: bool,
     },
+    /// Update to the latest release with artifact-cli-update, which the installers put beside artifact.
+    Update {
+        /// Show the updater that would run, without running it.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }

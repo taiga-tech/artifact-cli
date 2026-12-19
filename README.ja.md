@@ -98,7 +98,7 @@ artifact 0.1.0
 
 npmパッケージにはNode.js 14.18以降が必要です。手動でインストールするためのアーカイブは [GitHub Releases](https://github.com/taiga-tech/artifact-cli/releases) にあります。
 
-v0.1.0より後のリリースをシェルまたはPowerShellのインストーラで導入した場合は、`artifact-cli-update` で最新のリリースに更新できます（v0.1.0には含まれません）。Homebrew、npm、pnpm、miseで導入した場合は、それぞれの更新コマンドを使います。更新の経路で検証される範囲は [docs/releasing.md](docs/releasing.md#更新用の実行ファイル) にあります。
+v0.1.0より後のリリースをシェルまたはPowerShellのインストーラで導入した場合は、`artifact update` で最新のリリースに更新できます（v0.1.0には含まれません）。Homebrew、npm、pnpm、miseで導入した場合は、それぞれの更新コマンドを使います。アンインストールの手順は [更新とアンインストール](docs/commands.md#更新とアンインストール) にあります。
 
 ## クイックスタート
 

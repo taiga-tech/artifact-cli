@@ -650,3 +650,31 @@ artifact unpin "$ARTIFACT_ID"
 `delete`、`rename`、`pin` / `unpin`、`share` の変更で通信断や5xxが起きたときは（`rename` は2xxでも新しいバージョンが応答にないときも）、変更が反映されたか分からないため `outcome_unknown`（終了コード5）を返します。この場合は `info`・`share`・`list` で状態を確かめてから、必要なら実行し直します。
 
 `delete` は明示したIDまたはURLと `--yes` の両方を要求します。CLIは省略したIDを設定から補いません。CLIはローカルのHTMLや設定ファイルを削除しません。
+
+## 更新とアンインストール
+
+```bash
+artifact update
+artifact update --dry-run --json
+```
+
+`update` は、`artifact` と同じディレクトリにある `artifact-cli-update` を実行し、最新のリリースに更新します。`artifact-cli-update` は、v0.1.0より後のリリースをシェルまたはPowerShellのインストーラで導入したときに入ります。`artifact` 自身は通信しません。`artifact-cli-update` が最新のインストーラをGitHubのReleaseから取得して実行します。検証される範囲は [docs/releasing.md](releasing.md#更新用の実行ファイル) にあります。
+
+- CLIは `PATH` から `artifact-cli-update` を探しません。同じディレクトリにある通常のファイルだけを実行します。シンボリックリンクは実行しません。
+- 同じディレクトリに `artifact-cli-update` がない場合は、何も実行せずに `invalid_input`（終了コード2）で止まります。Homebrew、npm、miseで導入した場合は、それぞれの更新コマンド（`brew upgrade artifact-cli`、`npm update -g @taiga-tech/artifact-cli`、`mise upgrade github:taiga-tech/artifact-cli`）を使います。
+- macOSとLinuxでは、`artifact` のプロセスが `artifact-cli-update` に置き換わります。表示と終了コードは `artifact-cli-update` のものです。
+- Windowsでは、実行中の `artifact.exe` を置き換えられないため、`artifact` は `artifact-cli-update` を起動してすぐに終了します。`artifact-cli-update` は同じコンソールで続けて動きます。終わったら `artifact --version` で確認します。
+- `--dry-run`: 実行する `artifact-cli-update` のパスを `updater` に返し、何も実行しません。ログも書きません。
+- `--json`: `artifact-cli-update` の出力はJSONではないため、`--dry-run` なしの `--json` は `invalid_input` で止めます。
+
+導入した方法ごとに、次の手順でアンインストールします。
+
+| 導入方法                             | 手順                                                                                                                                      |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Homebrew                             | `brew uninstall artifact-cli`                                                                                                             |
+| npm                                  | `npm uninstall -g @taiga-tech/artifact-cli`                                                                                               |
+| mise                                 | `mise uninstall github:taiga-tech/artifact-cli`。グローバル設定に残った指定は `mise unuse -g github:taiga-tech/artifact-cli` で外します   |
+| シェルのインストーラ（macOS、Linux） | `~/.cargo/bin/artifact` と `~/.cargo/bin/artifact-cli-update`、導入の記録 `~/.config/artifact-cli/artifact-cli-receipt.json` を削除します |
+| PowerShellのインストーラ（Windows）  | `%USERPROFILE%\.cargo\bin\artifact.exe` と `artifact-cli-update.exe`、導入の記録のディレクトリ `%LOCALAPPDATA%\artifact-cli` を削除します |
+
+インストーラの導入先は、既定では `$CARGO_HOME/bin`（未設定なら `~/.cargo/bin`）です。導入時に `ARTIFACT_CLI_INSTALL_DIR` を指定した場合は、そのディレクトリから削除します。インストーラは、`~/.cargo/bin` が `PATH` にない場合、`~/.profile` などのシェルの設定ファイル（Windowsではユーザーの環境変数 `Path`）にこのディレクトリを追加します。rustupも同じ設定を使うため、Rustを使っている場合はこの設定を残します。使っていない場合は、追加された行（`~/.cargo/env` を読み込む行）や `Path` の項目を削除できます。CLIの設定とログ（`~/.config/artifact-cli/` の下）も不要なら削除します。

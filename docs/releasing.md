@@ -84,7 +84,7 @@ gh attestation verify artifact-cli-x86_64-apple-darwin.tar.gz \
 
 ### 更新用の実行ファイル
 
-`dist-workspace.toml` の `install-updater = true` により、Releaseには各ターゲットの更新用の実行ファイル `artifact-cli-<target>-update` が添付されます。シェルとPowerShellのインストーラは、これを `artifact-cli-update` として `artifact` と同じディレクトリに導入します。Homebrew、npm、mise、cargoで導入した場合、更新用の実行ファイルは入りません。
+`dist-workspace.toml` の `install-updater = true` により、Releaseには各ターゲットの更新用の実行ファイル `artifact-cli-<target>-update` が添付されます。シェルとPowerShellのインストーラは、これを `artifact-cli-update` として `artifact` と同じディレクトリに導入します。`artifact update` は、このファイルを実行します。Homebrew、npm、mise、cargoで導入した場合、更新用の実行ファイルは入りません。
 
 更新用の実行ファイルは、distがaxodotdevの [axoupdater](https://github.com/axodotdev/axoupdater) の既製のバイナリを使って作ります。distはこれにチェックサムを付けないため、`release.yml` を手編集して、attestationの対象に加えています。
 
@@ -97,11 +97,11 @@ gh attestation verify artifact-cli-x86_64-apple-darwin-update \
 
 更新の経路で検証される範囲は次のとおりです。
 
-| 段階                                         | 検証されること                                                  | 検証されないこと                                        |
-| -------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------- |
-| インストーラが更新用の実行ファイルを導入する | なし。チェックサムがないため照合されません                      | 取得したファイルが `release.yml` の作ったものであること |
-| 利用者が `gh attestation verify` を実行する  | タグの `release.yml` が作ったファイルであること                 | distがビルド時に取得したaxoupdaterが本物であること      |
-| `artifact-cli-update` が更新する             | なし。最新のインストーラをGitHubのReleaseから取得して実行します | 取得したインストーラとアーカイブのattestation           |
+| 段階                                                 | 検証されること                                                  | 検証されないこと                                        |
+| ---------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------- |
+| インストーラが更新用の実行ファイルを導入する         | なし。チェックサムがないため照合されません                      | 取得したファイルが `release.yml` の作ったものであること |
+| 利用者が `gh attestation verify` を実行する          | タグの `release.yml` が作ったファイルであること                 | distがビルド時に取得したaxoupdaterが本物であること      |
+| `artifact update`（`artifact-cli-update`）が更新する | なし。最新のインストーラをGitHubのReleaseから取得して実行します | 取得したインストーラとアーカイブのattestation           |
 
 このため、更新の安全性は、GitHubのReleaseのアセットが差し替えられていないことを前提にします。シェルとPowerShellのインストーラによる新規の導入と同じ前提です。
 

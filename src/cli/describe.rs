@@ -41,6 +41,7 @@ impl Command {
             Self::Open { .. } => "open",
             Self::Delete { .. } => "delete",
             Self::Watch { .. } => "watch",
+            Self::Update { .. } => "update",
         }
     }
 
@@ -48,7 +49,8 @@ impl Command {
         match self {
             Self::Create { dry_run, .. }
             | Self::Push { dry_run, .. }
-            | Self::Rollback { dry_run, .. } => *dry_run,
+            | Self::Rollback { dry_run, .. }
+            | Self::Update { dry_run } => *dry_run,
             Self::File { action } => matches!(
                 action,
                 FileAction::Replace { dry_run: true, .. } | FileAction::Patch { dry_run: true, .. }

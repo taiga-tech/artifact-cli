@@ -10,6 +10,7 @@ mod manage;
 mod record;
 mod stage;
 mod sync;
+mod update;
 
 use crate::api::ApiClient;
 use crate::auth::Credential;
@@ -190,6 +191,7 @@ async fn dispatch(cli: Cli) -> Result<Value> {
             debounce_ms,
             once,
         } => sync::watch::watch(&context, interval_ms, debounce_ms, once, cli.json).await,
+        Command::Update { dry_run } => update::update(dry_run, cli.json),
     }
 }
 
