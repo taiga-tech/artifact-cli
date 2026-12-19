@@ -52,3 +52,26 @@ async fn a_large_body_is_given_time_before_its_answer() {
         .await
         .unwrap();
 }
+
+#[tokio::test]
+async fn a_body_that_stops_arriving_fails_after_the_idle_time() {
+    // wiremock delays only the headers, so a raw socket sends part of a body.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        let (mut socket, _) = listener.accept().unwrap();
+        let _ = socket.read(&mut [0; 4096]);
+        let _ = socket.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 10\r\n\r\n{\"a\"");
+        std::thread::sleep(Duration::from_secs(5));
+    });
+    let mut client = ApiClient::mock(&origin);
+    client.idle = Duration::from_millis(200);
+    let started = std::time::Instant::now();
+    let error = client
+        .send(Method::GET, "/stalled", None, HeaderMap::new())
+        .await
+        .unwrap_err();
+    assert!(matches!(error, Error::Network));
+    assert!(started.elapsed() < Duration::from_secs(2));
+}
