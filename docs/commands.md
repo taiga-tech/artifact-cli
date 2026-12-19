@@ -32,7 +32,7 @@
   - `rename`：応答に新しいバージョンがない。`history` と `info` で確かめます。
   - `db set`・`db update`・`db edit`：応答に数値の `version` がない。`db get` で確かめます。`db delete` は、応答が JSON オブジェクトであることだけを確かめます（削除の応答の形は実機で確認していません）。
   - `db batch`：`results` がない、操作の数と合わない、または削除以外の操作に `version` がない。`db get` で各文書を確かめます。
-  - `assets upload`：応答に有効なアセットIDがない。`assets copy`：コピーした数と応答の数が合わない、または有効なIDがない。`assets delete`：`deleted: true` がない。`assets list` で確かめます。
+  - `assets upload`：応答に有効なアセットIDがない、またはSVG以外で応答の `sha256` が送ったデータと合わない。`assets copy`：コピーした数と応答の数が合わない、または有効なIDがない。`assets delete`：`deleted: true` がない。`assets list` で確かめます。
 - 終了コード6のエラー：サービスが `Retry-After` を返した場合は `retry_after_seconds` を、`plan_limit` の場合は上限の種類を `limit` に出力します。CLIは自動で再試行しません。deploy・共有設定の変更・削除・名前変更・ピン留めといった書き込みの503は、反映されたかを判断できないため、終了コード6ではなく `outcome_unknown` として扱います。
 - `type_file_locked`：型が管理するファイルを変更しようとしてサービスに拒否されました。Artifact自身のファイルだけを変更してください。
 - `capability_not_declared`：その操作に必要な機能（例：`profiles` には `user`、`assets` には `assets`）を、公開中のバージョンが宣言していません。`push --capability` で宣言してから再実行します。
@@ -539,7 +539,7 @@ artifact assets delete "$ARTIFACT_ID" "$ASSET_ID" --yes
   - 送れるのは、シンボリックリンクではない通常のファイルで、1バイト以上20 MiB以下です（SVGは2 MiB以下）。
   - 種類は拡張子から決めます。対応する拡張子は png・jpg・gif・webp・svg・mp4・webm・pdf・woff2・woff・ttf・otf・csv・md・json・txt・css・js です。それ以外は `--type` で指定します。
   - CLIは、送る前にすべてのファイルを確かめます。
-  - 保存された `sha256` は、送ったデータと照合します。ただしSVGはサービスが安全な形に書き換えるため、照合しません。その場合は `sanitized: true` を返します。
+  - 保存された `sha256` は、送ったデータと照合します。一致しなければ、データは保存されていますが中身を確かめられないため `outcome_unknown` を返します。ただしSVGはサービスが安全な形に書き換えるため、照合しません。その場合は `sanitized: true` を返します。
   - 途中で失敗した場合は、`ok: false` と、それまでに追加したもの（`uploaded`）を返します。
 - `get`：データを `--output` の新しいファイルに保存します。
   - 既存のファイルやシンボリックリンクには書き込みません。
