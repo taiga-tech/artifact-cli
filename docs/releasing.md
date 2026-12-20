@@ -162,15 +162,17 @@ artifact --version
    - Trusted Publisherを登録したら、正式タグの直前に、配布元のActions Variable `ENABLE_NPM_PUBLISH` を `true` にします。
 4. **crates.ioへ初回公開する。** パッケージ名 `artifact-cli` の空きを直前に確認します。`Cargo.toml` の `publish = false` は外してあります。`ENABLE_CRATES_IO_PUBLISH` が `true` でない間は、正式タグでもCIからは公開されません。初回は、正式タグでGitHub Releaseを公開した後に、そのタグの内容から手元で公開します。cargo-binstallが同じバージョンのReleaseのアーカイブを使うためです。初回のバージョンは同じ正式タグの配布アーカイブと対応させます。
    - crates.ioのAccount Settings → API Tokensで、初回用のトークンを作ります。期限は短くし、Scopesは `publish-new`、Cratesは `artifact-cli` に限定します。アカウントのメールアドレスの確認を先に済ませます。
-   - トークンが履歴に残らないように、別のターミナルで次を実行します。公開は取り消せません。削除できず、yankしても同じバージョンは再公開できません。
+   - トークンが履歴に残らないように、別のターミナルで、リポジトリのディレクトリから次を実行します。公開するのは正式タグの内容なので、先に未コミットの変更がないことを確かめ、タグをチェックアウトします。Cargoは、未コミットの変更があると公開を止めます。公開は取り消せません。削除できず、yankしても同じバージョンは再公開できません。
 
      ```bash
-     git clone --depth 1 --branch v0.1.1 https://github.com/taiga-tech/artifact-cli.git /tmp/artifact-cli-publish
-     cd /tmp/artifact-cli-publish
+     git status --short             # 何も表示されないことを確かめる
+     git fetch --tags
+     git switch --detach v0.1.1
      cargo publish --locked --dry-run
      read -rs CARGO_REGISTRY_TOKEN && export CARGO_REGISTRY_TOKEN
      cargo publish --locked
      unset CARGO_REGISTRY_TOKEN
+     git switch main
      ```
 
    - 初回用のトークンはCIのSecretに登録せず、公開後すぐに失効させます。 [Cargo Bookの公開手順](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.ioの初回公開とTrusted Publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/#trusted-publishing)
