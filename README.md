@@ -82,6 +82,18 @@ mise:
 mise use -g github:taiga-tech/artifact-cli
 ```
 
+cargo-binstall (downloads the prebuilt archive from GitHub Releases):
+
+```bash
+cargo binstall artifact-cli
+```
+
+Cargo (builds from source; needs Rust 1.100 or later):
+
+```bash
+cargo install --locked artifact-cli
+```
+
 PowerShell installer (Windows):
 
 ```powershell
@@ -98,7 +110,7 @@ artifact 0.1.0
 
 The npm package needs Node.js 14.18 or later. Archives for manual installation are on [GitHub Releases](https://github.com/taiga-tech/artifact-cli/releases).
 
-To update a release after v0.1.0 that you installed with the shell or PowerShell installer, run `artifact update` (v0.1.0 does not include it). With Homebrew, npm, pnpm or mise, use that tool's update command. To uninstall, see [Update and uninstall](docs/commands.md#更新とアンインストール) (Japanese).
+To update a release after v0.1.0 that you installed with the shell or PowerShell installer, run `artifact update` (v0.1.0 does not include it). With Homebrew, npm, pnpm, mise or Cargo, use that tool's update command. To uninstall, see [Update and uninstall](docs/commands.md#更新とアンインストール) (Japanese).
 
 ## Quick start
 
