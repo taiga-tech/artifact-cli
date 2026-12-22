@@ -10,7 +10,7 @@ homepage = "https://github.com/taiga-tech/artifact-cli"
 readme = "README.md"
 keywords = ["claude", "artifacts", "cli"]
 categories = ["command-line-utilities"]
-include = ["src/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
+include = ["src/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "THIRD-PARTY-LICENSES.md"]
 
 [package.metadata.dist]
 dist = true
