@@ -31,10 +31,10 @@ Rust（rustupで導入）と `cargo:` のツール（crates.ioからビルド）
 ```bash
 mise install
 mise run check
-mise exec -- dist plan --tag v0.1.0
+mise exec -- dist plan --tag vX.Y.Z
 ```
 
-`.github/workflows/release.yml` は `v*` タグのpushで実行されます。タグは `Cargo.toml` の `package.version` に `v` を付けた名前と完全に一致する必要があります。例えば `v0.1.0-rc.1` を使う場合、Cargoのバージョンも `0.1.0-rc.1` にします。
+`.github/workflows/release.yml` は `v*` タグのpushで実行されます。タグは `Cargo.toml` の `package.version` に `v` を付けた名前と完全に一致する必要があります。例えばタグが `vX.Y.Z-rc.N` の場合、Cargoのバージョンも `X.Y.Z-rc.N` にします。
 
 `THIRD-PARTY-LICENSES.md` にはartifact-cli自身のバージョンも記載されます。`Cargo.toml` のバージョンを変えたら、`Cargo.lock` を更新し、`mise run licenses` で再生成して、3つのファイルを一緒にコミットします。
 
@@ -48,13 +48,57 @@ mise exec -- dist plan --tag v0.1.0
 | `macos-15`         | `aarch64-apple-darwin`       |
 | `windows-2025`     | `x86_64-pc-windows-msvc`     |
 
-Linuxはx64・arm64ともにmuslへの静的リンクに切り替えました。macOSバイナリは署名・公証なしで配布します。
+Linuxはx64・arm64ともにmuslを静的リンクします。macOSバイナリは署名・公証なしで配布します。
 
 GitHub Releaseの作成に成功すると、正式版タグではHomebrew tapとnpmとcrates.ioの公開ジョブが実行されます。各ジョブは、配布元のActions Variableが `true` の場合だけ実行されます。Homebrewは `ENABLE_HOMEBREW_PUBLISH`、npmは `ENABLE_NPM_PUBLISH`、crates.ioは `ENABLE_CRATES_IO_PUBLISH` です。Variableがない場合、ジョブはスキップされ、Releaseだけが公開されます。distの `publish-prereleases = false` を明示し、3つの公開ジョブは `announcement_is_prerelease` が真偽値の `false` の場合だけ実行します。RCではGitHubのプレリリースと検証用アセットを作ります。
 
+## リリースの手順
+
+作業はworktreeで行い、元のリポジトリのブランチは切り替えません。`X.Y.Z` は公開するバージョンに置き換えます。
+
+1. リリースに含める変更を、先に `main` へマージします。
+2. `main` からリリース用のworktreeを作ります。
+
+   ```bash
+   git fetch origin
+   git worktree add --no-track -b release/vX.Y.Z ../artifact-cli-vX.Y.Z origin/main
+   cd ../artifact-cli-vX.Y.Z
+   ```
+
+3. `Cargo.toml` の `version` と、READMEの `artifact --version` の表示例を変えます。続けて `Cargo.lock` と `THIRD-PARTY-LICENSES.md` を更新し、検査します。
+
+   ```bash
+   cargo update -p artifact-cli
+   mise run licenses
+   mise run check
+   git commit -am "chore: release X.Y.Z"
+   cargo package --list --locked            # 未コミットの変更があると失敗する
+   mise exec -- dist plan --tag vX.Y.Z
+   ```
+
+4. 変更をPull Requestで `main` にマージし、`main` のCIが成功するのを待ちます。
+5. マージコミットにタグを付けてpushします。**正式版のタグをpushすると、GitHub Release、Homebrew、npm、crates.ioに公開されます。** npmとcrates.ioでは、同じバージョンを公開し直せません。
+
+   ```bash
+   git fetch origin
+   git tag -a vX.Y.Z -m "vX.Y.Z" origin/main
+   git push origin refs/tags/vX.Y.Z
+   ```
+
+6. 公開ワークフローの成功を確認し、「公開後の検証」を行います。npmは、公開ジョブが成功してから一覧に反映されるまで数分かかることがあります。
+7. リリース用のworktreeとブランチを削除します。
+
+RCでは、`X.Y.Z-rc.N` のバージョンで同じ手順を使います。GitHubのプレリリースだけが作られ、Homebrew、npm、crates.ioには公開されません。`main` にマージする前の変更をRCで検証する場合は、そのブランチから作ったworktreeでバージョンを変え、そのコミットにタグを付けます。タグだけをpushし、RCのバージョンは `main` にマージしません。
+
+ランナーの不足などでジョブが失敗した場合は、失敗したジョブだけを再実行します。
+
+```bash
+gh run rerun <run-id> --failed
+```
+
 ## 配布ファイル
 
-バージョンはReleaseのタグで指定します。アセット名は `artifact-cli-<target>.tar.gz`（Windowsは `.zip`）で、旧形式の `-v0.1.0-` 部分がなくなります。各アーカイブには実行ファイル、`README.md`、`LICENSE`、`THIRD-PARTY-LICENSES.md`、`docs/`、`examples/hello/` が入ります。tar.gzを展開すると同名のディレクトリができ、ZIPにはルートに実行ファイルが入ります。
+バージョンはReleaseのタグで指定します。アセット名は `artifact-cli-<target>.tar.gz`（Windowsは `.zip`）で、バージョンは含みません。各アーカイブには実行ファイル、`README.md`、`LICENSE`、`THIRD-PARTY-LICENSES.md`、`docs/`、`examples/hello/` が入ります。tar.gzを展開すると同名のディレクトリができ、ZIPにはルートに実行ファイルが入ります。
 
 `artifact-cli-installer.sh` はmacOS・Linux用、`artifact-cli-installer.ps1` はWindows用です。実行すると対象アーカイブを取得し、`artifact` を利用者の環境へインストールします。
 
@@ -77,7 +121,7 @@ Windowsでは `Get-FileHash -Algorithm SHA256 .\artifact-cli-x86_64-pc-windows-m
 gh attestation verify artifact-cli-x86_64-apple-darwin.tar.gz \
   --repo taiga-tech/artifact-cli \
   --signer-workflow taiga-tech/artifact-cli/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.1.0
+  --source-ref refs/tags/vX.Y.Z
 ```
 
 `--repo` だけでは、リポジトリ内のどのworkflowやrefで作られたattestationも受け入れます。`--signer-workflow` と `--source-ref` で、検証するタグの `release.yml` が作ったものに限定します。
@@ -92,7 +136,7 @@ gh attestation verify artifact-cli-x86_64-apple-darwin.tar.gz \
 gh attestation verify artifact-cli-x86_64-apple-darwin-update \
   --repo taiga-tech/artifact-cli \
   --signer-workflow taiga-tech/artifact-cli/.github/workflows/release.yml \
-  --source-ref refs/tags/v0.1.1
+  --source-ref refs/tags/vX.Y.Z
 ```
 
 更新の経路で検証される範囲は次のとおりです。
@@ -123,8 +167,8 @@ npmのprovenanceの対象はnpmのパッケージだけで、実行ファイル�
 `.github/workflows/verify-release.yml` は、公開済みのReleaseを利用者と同じ方法で導入して確認します。手動で起動し、検証するタグを指定します。
 
 ```bash
-gh workflow run verify-release.yml -f tag=v0.1.0
-gh workflow run verify-release.yml -f tag=v0.1.1-rc.1 -f update_to=v0.1.0
+gh workflow run verify-release.yml -f tag=vX.Y.Z
+gh workflow run verify-release.yml -f tag=vX.Y.Z -f update_to=vA.B.C   # 入れ替え先のリリースを指定する
 ```
 
 | 実行環境           | ターゲット                   | 導入方法                 |
@@ -150,13 +194,13 @@ Releaseに更新用の実行ファイル（`artifact-cli-<target>-update`）が�
 リリース作成後はmiseのGitHubバックエンドでも取得できます。非公開リポジトリへは、アクセス権があるGitHubアカウントでmiseが参照できる認証を設定します。
 
 ```bash
-mise use -g github:taiga-tech/artifact-cli@0.1.0
+mise use -g github:taiga-tech/artifact-cli@X.Y.Z
 artifact --version
 ```
 
 ## 初回配布の手順
 
-1. **公開前の残件を確認する。** リポジトリを公開し、RCによる配布検証を行います。残りの作業はIssue #19で管理します。Homebrewとnpmが取得するアーカイブにはGitHub Releasesへの公開アクセスが必要です。 [Issue #19](https://github.com/taiga-tech/artifact-cli/issues/19)
+1. **公開前の残件を確認する。** リポジトリを公開し、RCで配布を検証します。Homebrewとnpmが取得するアーカイブにはGitHub Releasesへの公開アクセスが必要です。
 2. **Homebrew tapとGitHub Appを用意する。** `taiga-tech/homebrew-tap` を公開リポジトリとして作成し、READMEで初期化します。続いて、tapへの書き込みに使うGitHub Appを作ります。 [distのHomebrew設定](https://axodotdev.github.io/cargo-dist/book/installers/homebrew.html) · [actions/create-github-app-token](https://github.com/actions/create-github-app-token)
    - Settings → Developer settings → GitHub Apps → New GitHub App で作成します。WebhookのActiveは外し、Repository permissionsは `Contents: Read and write` だけを付けます。インストール先は自分のアカウントに限定します。
    - Appの画面でPrivate keyを生成し、Install Appで `homebrew-tap` だけにインストールします。
@@ -173,15 +217,16 @@ artifact --version
    - npmは、provenance（ビルド来歴）を自動で付けます。パッケージの `repository.url` はGitHubのリポジトリと一致している必要があります。
    - 設定後は、npmの公開設定で「2要素認証を必須にし、トークンを許可しない」を選べます。 [distのnpm設定](https://axodotdev.github.io/cargo-dist/book/installers/npm.html) · [npmのTrusted Publishing](https://docs.npmjs.com/trusted-publishers/) · [npmのトークン仕様](https://docs.npmjs.com/about-access-tokens/#direct-publishing-is-being-deprecated)
    - Trusted Publisherを登録したら、正式タグの直前に、配布元のActions Variable `ENABLE_NPM_PUBLISH` を `true` にします。
-4. **crates.ioへ初回公開する（完了）。** Trusted Publisherは、パッケージがcrates.ioにないと登録できません。このため、2026年12月22日に `v0.1.1-rc.2` を手元から公開しました。rcを使ったのは、登録を済ませてから、最初の正式版 `0.1.1` をCIで公開するためです。手順は次のとおりです。
-   - rcのタグをpushし、GitHubのプレリリースができたことを確かめます。cargo-binstallが、同じバージョンのReleaseのアーカイブを使うためです。
+4. **crates.ioへ初回公開する。** Trusted Publisherは、パッケージがcrates.ioにないと登録できません。このため、初回だけは手元から公開します。RCで初回公開すると、最初の正式版からCIで公開できます。
+   - パッケージ名の空きを確認します。`Cargo.toml` に `publish = false` がある場合は外します。
+   - 公開するバージョンのタグをpushし、GitHubのReleaseができたことを確かめます。cargo-binstallが、同じバージョンのReleaseのアーカイブを使うためです。
    - crates.ioのアカウントのメールアドレスを確認し、Account Settings → API Tokensで初回用のトークンを作ります。期限は短くし、Scopesは `publish-new`、Cratesは `artifact-cli` に限定します。
    - 元のリポジトリは切り替えず、タグのworktreeから公開します。元のリポジトリで実行すると、チェックアウト中の別のバージョンを公開するおそれがあります。トークンが履歴に残らないように、別のターミナルで実行します。
 
      ```bash
      git fetch --tags
-     git worktree add --detach ../artifact-cli-v0.1.1-rc.2 v0.1.1-rc.2
-     cd ../artifact-cli-v0.1.1-rc.2
+     git worktree add --detach ../artifact-cli-publish vX.Y.Z-rc.N
+     cd ../artifact-cli-publish
      git describe --tags --exact-match   # タグ名が表示されることを確かめる
      cargo publish --locked --dry-run    # 表示されるバージョンを確かめる
      read -rs CARGO_REGISTRY_TOKEN && export CARGO_REGISTRY_TOKEN
@@ -191,7 +236,7 @@ artifact --version
 
    - 公開は取り消せません。yankしても、同じバージョンは再公開できません。Cargoは、未コミットの変更があると公開を止めます。
    - 初回用のトークンはCIのSecretに登録せず、公開後すぐに失効させます。worktreeは `git worktree remove` で削除します。 [Cargo Bookの公開手順](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.ioの初回公開とTrusted Publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/#trusted-publishing)
-5. **crates.ioのCI公開を有効にする（完了）。** crates.ioのパッケージ設定でTrusted Publisherに所有者 `taiga-tech`、リポジトリ `artifact-cli`、呼び出し元ワークフロー `release.yml` を登録し、配布元のActions Variable `ENABLE_CRATES_IO_PUBLISH` を `true` にしました。正式版のタグをpushすると `publish-crates.yml` が実行され、OIDCで取得した一時トークンで公開します。`v0.1.1` で、この経路での公開を確認しました。手元からの公開は不要です。 [crates.ioのTrusted Publishing](https://crates.io/docs/trusted-publishing) · [GitHubの再利用ワークフローとOIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)
+5. **crates.ioのCI公開を有効にする。** crates.ioのパッケージ設定でTrusted Publisherに所有者 `taiga-tech`、リポジトリ `artifact-cli`、呼び出し元ワークフロー `release.yml` を登録し、配布元のActions Variable `ENABLE_CRATES_IO_PUBLISH` を `true` にします。以降は、正式版のタグをpushすると `publish-crates.yml` が実行され、OIDCで取得した一時トークンで公開します。手元からの公開は不要です。 [crates.ioのTrusted Publishing](https://crates.io/docs/trusted-publishing) · [GitHubの再利用ワークフローとOIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)
 6. **cargo-binstallからの導入を確認する。** crates.io上のcrateと同じバージョンのGitHub Releaseを用意してから、クリーンな環境で `cargo binstall artifact-cli` と `artifact --version` を確認します。Linuxのmuslアセットを直接確認する場合は、x64なら `--target x86_64-unknown-linux-musl`、arm64なら `--target aarch64-unknown-linux-musl` を指定できます。 [cargo-binstallのメタデータ仕様](https://github.com/cargo-bins/cargo-binstall/blob/main/SUPPORT.md)
 
 ## リリースワークフローの更新
