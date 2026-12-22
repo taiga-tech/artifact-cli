@@ -173,7 +173,22 @@ artifact --version
    - npmは、provenance（ビルド来歴）を自動で付けます。パッケージの `repository.url` はGitHubのリポジトリと一致している必要があります。
    - 設定後は、npmの公開設定で「2要素認証を必須にし、トークンを許可しない」を選べます。 [distのnpm設定](https://axodotdev.github.io/cargo-dist/book/installers/npm.html) · [npmのTrusted Publishing](https://docs.npmjs.com/trusted-publishers/) · [npmのトークン仕様](https://docs.npmjs.com/about-access-tokens/#direct-publishing-is-being-deprecated)
    - Trusted Publisherを登録したら、正式タグの直前に、配布元のActions Variable `ENABLE_NPM_PUBLISH` を `true` にします。
-4. **crates.ioへ初回公開する。** パッケージ名 `artifact-cli` の空きを直前に確認します。正式版の直前に `Cargo.toml` の `publish = false` を外し、初回は公開権限を持つ短命のAPIトークンで手元から公開します。初回用トークンはCIのSecretに登録せず、使用後に失効させます。初回のバージョンは同じ正式タグの配布アーカイブと対応させます。 [Cargo Bookの公開手順](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.ioの初回公開とTrusted Publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/#trusted-publishing)
+4. **crates.ioへ初回公開する。** パッケージ名 `artifact-cli` の空きを直前に確認します。`Cargo.toml` の `publish = false` は外してあります。`ENABLE_CRATES_IO_PUBLISH` が `true` でない間は、正式タグでもCIからは公開されません。初回は、正式タグでGitHub Releaseを公開した後に、そのタグの内容から手元で公開します。cargo-binstallが同じバージョンのReleaseのアーカイブを使うためです。初回のバージョンは同じ正式タグの配布アーカイブと対応させます。
+   - crates.ioのAccount Settings → API Tokensで、初回用のトークンを作ります。期限は短くし、Scopesは `publish-new`、Cratesは `artifact-cli` に限定します。アカウントのメールアドレスの確認を先に済ませます。
+   - トークンが履歴に残らないように、別のターミナルで、リポジトリのディレクトリから次を実行します。公開するのは正式タグの内容なので、先に未コミットの変更がないことを確かめ、タグをチェックアウトします。Cargoは、未コミットの変更があると公開を止めます。公開は取り消せません。削除できず、yankしても同じバージョンは再公開できません。
+
+     ```bash
+     git status --short             # 何も表示されないことを確かめる
+     git fetch --tags
+     git switch --detach v0.1.1
+     cargo publish --locked --dry-run
+     read -rs CARGO_REGISTRY_TOKEN && export CARGO_REGISTRY_TOKEN
+     cargo publish --locked
+     unset CARGO_REGISTRY_TOKEN
+     git switch main
+     ```
+
+   - 初回用のトークンはCIのSecretに登録せず、公開後すぐに失効させます。 [Cargo Bookの公開手順](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.ioの初回公開とTrusted Publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/#trusted-publishing)
 5. **次の正式版からcrates.ioのCI公開を有効にする。** 初回公開後、crates.ioのパッケージ設定でTrusted Publisherに所有者 `taiga-tech`、リポジトリ `artifact-cli`、呼び出し元ワークフロー `release.yml` を登録します。配布元のActions Variable `ENABLE_CRATES_IO_PUBLISH` を `true` にすると、それ以降の正式版で `publish-crates.yml` が実行されます。ジョブはOIDCで取得した一時トークンを使います。 [crates.ioのTrusted Publishing](https://crates.io/docs/trusted-publishing) · [GitHubの再利用ワークフローとOIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows)
 6. **cargo-binstallからの導入を確認する。** crates.io上のcrateと同じバージョンのGitHub Releaseを用意してから、クリーンな環境で `cargo binstall artifact-cli` と `artifact --version` を確認します。Linuxのmuslアセットを直接確認する場合は、x64なら `--target x86_64-unknown-linux-musl`、arm64なら `--target aarch64-unknown-linux-musl` を指定できます。 [cargo-binstallのメタデータ仕様](https://github.com/cargo-bins/cargo-binstall/blob/main/SUPPORT.md)
 
