@@ -105,7 +105,7 @@ Open a new terminal and check the install:
 
 ```console
 $ artifact --version
-artifact 0.1.0
+artifact 0.1.1
 ```
 
 The npm package needs Node.js 14.18 or later. Archives for manual installation are on [GitHub Releases](https://github.com/taiga-tech/artifact-cli/releases).
