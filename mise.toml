@@ -67,6 +67,7 @@ description = "Check GitHub Actions are pinned to full commit SHAs"
 run = "pinact run --fix=false --no-api"
 
 [tasks."versions:check"]
+shell = "bash -c"
 description = "Check that the Rust and cargo-dist versions in CI and dist agree with mise.toml"
 run = """
 set -eu
