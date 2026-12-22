@@ -4,6 +4,7 @@ English | [日本語](README.ja.md)
 
 [![CI](https://github.com/taiga-tech/artifact-cli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/taiga-tech/artifact-cli/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/v/release/taiga-tech/artifact-cli)](https://github.com/taiga-tech/artifact-cli/releases/latest)
+[![crates.io](https://img.shields.io/crates/v/artifact-cli)](https://crates.io/crates/artifact-cli)
 [![npm](https://img.shields.io/npm/v/@taiga-tech/artifact-cli)](https://www.npmjs.com/package/@taiga-tech/artifact-cli)
 [![License: MIT](https://img.shields.io/github/license/taiga-tech/artifact-cli)](LICENSE)
 
