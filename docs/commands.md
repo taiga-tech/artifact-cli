@@ -663,7 +663,7 @@ artifact update --dry-run --json
 `update` は、`artifact` と同じディレクトリにある `artifact-cli-update` を実行し、最新のリリースに更新します。`artifact-cli-update` は、v0.1.0より後のリリースをシェルまたはPowerShellのインストーラで導入したときに入ります。`artifact` 自身は通信しません。`artifact-cli-update` が最新のインストーラをGitHubのReleaseから取得して実行します。検証される範囲は [docs/releasing.md](releasing.md#更新用の実行ファイル) にあります。
 
 - CLIは `PATH` から `artifact-cli-update` を探しません。同じディレクトリにある通常のファイルだけを実行します。シンボリックリンクは実行しません。
-- 同じディレクトリに `artifact-cli-update` がない場合は、何も実行せずに `invalid_input`（終了コード2）で止まります。Homebrew、npm、miseで導入した場合は、それぞれの更新コマンド（`brew upgrade artifact-cli`、`npm update -g @taiga-tech/artifact-cli`、`mise upgrade github:taiga-tech/artifact-cli`）を使います。
+- 同じディレクトリに `artifact-cli-update` がない場合は、何も実行せずに `invalid_input`（終了コード2）で止まります。Homebrew、npm、mise、Cargoで導入した場合は、それぞれの更新コマンド（`brew upgrade artifact-cli`、`npm update -g @taiga-tech/artifact-cli`、`mise upgrade github:taiga-tech/artifact-cli`、`cargo install --locked artifact-cli` または `cargo binstall artifact-cli`）を使います。
 - macOSとLinuxでは、`artifact` のプロセスが `artifact-cli-update` に置き換わります。表示と終了コードは `artifact-cli-update` のものです。
 - Windowsでは、実行中の `artifact.exe` を置き換えられないため、`artifact` は `artifact-cli-update` を起動してすぐに終了します。`artifact-cli-update` は同じコンソールで続けて動きます。終わったら `artifact --version` で確認します。
 - `--tag`: 最新のリリースの代わりに、指定したタグのリリースを入れます。今より古いリリースも入れられます。`v0.1.0` や `v0.1.1-rc.1` の形だけを受け付けます。
@@ -678,6 +678,7 @@ artifact update --dry-run --json
 | Homebrew                             | `brew uninstall artifact-cli`                                                                                                             |
 | npm                                  | `npm uninstall -g @taiga-tech/artifact-cli`                                                                                               |
 | mise                                 | `mise uninstall github:taiga-tech/artifact-cli`。グローバル設定に残った指定は `mise unuse -g github:taiga-tech/artifact-cli` で外します   |
+| Cargo、cargo-binstall                | `cargo uninstall artifact-cli`                                                                                                            |
 | シェルのインストーラ（macOS、Linux） | `~/.cargo/bin/artifact` と `~/.cargo/bin/artifact-cli-update`、導入の記録 `~/.config/artifact-cli/artifact-cli-receipt.json` を削除します |
 | PowerShellのインストーラ（Windows）  | `%USERPROFILE%\.cargo\bin\artifact.exe` と `artifact-cli-update.exe`、導入の記録のディレクトリ `%LOCALAPPDATA%\artifact-cli` を削除します |
 
