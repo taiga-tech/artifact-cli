@@ -63,7 +63,7 @@ dependencies = [
 
 [[package]]
 name = "artifact-cli"
-version = "0.1.0"
+version = "0.1.1-rc.2"
 dependencies = [
  "base64 0.22.1",
  "clap",
