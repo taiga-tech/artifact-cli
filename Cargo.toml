@@ -11,8 +11,6 @@ readme = "README.md"
 keywords = ["claude", "artifacts", "cli"]
 categories = ["command-line-utilities"]
 include = ["src/**", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE"]
-# crates.ioへ公開する時にこの行を削除する。公開は取り消せない。
-publish = false
 
 [package.metadata.dist]
 dist = true
