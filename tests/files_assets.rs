@@ -76,6 +76,32 @@ fn single_html_is_mapped_to_index_without_collecting_neighbors() {
 }
 
 #[test]
+fn collection_sends_type_declarations_as_plain_text() {
+    let dir = tempdir().unwrap();
+    fs::write(dir.path().join("index.html"), html().bytes).unwrap();
+    let declaration = "export declare const answer: number;\n";
+    for name in ["index.d.ts", "module.d.mts", "common.D.CTS"] {
+        fs::write(dir.path().join(name), declaration).unwrap();
+    }
+    let bundle = collect(dir.path()).unwrap();
+    for name in ["index.d.ts", "module.d.mts", "common.D.CTS"] {
+        let file = serde_json::to_value(&bundle.manifest[name]).unwrap();
+        assert_eq!(file["contentType"], "text/plain", "{name}");
+        assert_eq!(file["content"], declaration, "{name}");
+    }
+}
+
+#[test]
+fn collection_rejects_typescript_sources() {
+    for name in ["main.ts", "module.mts", "common.cts", "d.ts", "view.tsx"] {
+        let dir = tempdir().unwrap();
+        fs::write(dir.path().join("index.html"), html().bytes).unwrap();
+        fs::write(dir.path().join(name), "export const answer = 42;").unwrap();
+        assert!(collect(dir.path()).is_err(), "{name}");
+    }
+}
+
+#[test]
 fn collection_rejects_unbuilt_sources_and_unsupported_files() {
     let dir = tempdir().unwrap();
     fs::write(dir.path().join("package.json"), "{}").unwrap();

@@ -198,7 +198,7 @@ artifact push --base-version '<infoで確認したバージョン>'
 ### 公開できるファイル
 
 - 単一の `.html` ファイル、または直下に `index.html` があるディレクトリ。
-- HTML、CSS、JavaScript、JSON、テキスト、Markdown、CSV、XML、SVG、画像、フォント、WebAssembly、音声、動画、PDF。
+- HTML、CSS、JavaScript、TypeScript の型定義（`.d.ts`）、JSON、テキスト、Markdown、CSV、XML、SVG、画像、フォント、WebAssembly、音声、動画、PDF。
 - ドットで始まるファイル、`node_modules`、`target` は対象外になります。シンボリックリンクと上記以外の種類のファイルは拒否されます。
 
 容量の上限は [docs/protocol.md](docs/protocol.md) に記載しています。

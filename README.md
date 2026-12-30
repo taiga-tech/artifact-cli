@@ -198,7 +198,7 @@ After that, `artifact push` is enough. `artifact watch` publishes automatically 
 ### What you can publish
 
 - A single `.html` file, or a directory with `index.html` at its root.
-- HTML, CSS, JavaScript, JSON, text, Markdown, CSV, XML, SVG, images, fonts, WebAssembly, audio, video, and PDF files.
+- HTML, CSS, JavaScript, TypeScript declarations (`.d.ts`), JSON, text, Markdown, CSV, XML, SVG, images, fonts, WebAssembly, audio, video, and PDF files.
 - Dot files, `node_modules`, and `target` are skipped. Symbolic links and other file types are rejected.
 
 Size limits are in [docs/protocol.md](docs/protocol.md) (Japanese).
