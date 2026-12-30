@@ -40,6 +40,8 @@ pub(super) fn for_path(path: &str) -> Result<&'static str> {
         "webm" => "video/webm",
         "ogv" => "video/ogg",
         "pdf" => "application/pdf",
+        // Declarations describe a published bundle; other TypeScript is source.
+        "ts" | "mts" | "cts" if is_type_declaration(path) => "text/plain",
         _ => {
             return Err(Error::Validation(format!(
                 "Unsupported static asset type: {path}"
@@ -47,6 +49,14 @@ pub(super) fn for_path(path: &str) -> Result<&'static str> {
         }
     };
     Ok(mime)
+}
+
+/// Whether the path names a TypeScript declaration file, such as `index.d.ts`.
+fn is_type_declaration(path: &str) -> bool {
+    Path::new(path)
+        .file_stem()
+        .and_then(|stem| Path::new(stem).extension())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("d"))
 }
 
 pub(super) fn is_text(content_type: &str) -> Result<bool> {
